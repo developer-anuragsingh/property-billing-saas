@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildMonthCsvContent,
+  buildTenantUtilityReminder,
+  toTenantPdfInvoiceData,
+} from "../export-utils";
+import type { Invoice } from "@/types/billing";
+
+const sampleInvoice: Invoice = {
+  id: "prop1_2026-11_space1",
+  landlordId: "landlord-1",
+  propertyId: "prop1",
+  spaceId: "space1",
+  billingMonth: "2026-11",
+  shop: "101",
+  type: "Showroom",
+  businessName: "Apex, Electronics & Co.",
+  tenantName: "Suresh",
+  rentAmount: 45000,
+  masterTotal: 15000,
+  masterFixed: 2000,
+  masterConsumption: 13000,
+  activeSpacesCount: 2,
+  totalSubUnits: 1300,
+  perUnitRate: 10,
+  prevReading: 200,
+  currReading: 700,
+  unitsConsumed: 500,
+  unitCost: 5000,
+  fixedCost: 1000,
+  maintenance: 500,
+  totalDue: 6500,
+  rentPaid: true,
+  electricityPaid: false,
+  maintenancePaid: true,
+  createdAt: 1700000000000,
+  updatedAt: 1700000000000,
+};
+
+describe("export-utils", () => {
+  it("never exposes rentAmount or internal ledger payment toggles in PDF data", () => {
+    const pdfData = toTenantPdfInvoiceData(sampleInvoice, "Sunrise Plaza");
+
+    expect("rentAmount" in pdfData).toBe(false);
+    expect("rentPaid" in pdfData).toBe(false);
+    expect("electricityPaid" in pdfData).toBe(false);
+    expect("maintenancePaid" in pdfData).toBe(false);
+    expect(pdfData.totalDue).toBe(6500);
+    expect(pdfData.unitCost).toBe(5000);
+    expect(pdfData.fixedCost).toBe(1000);
+    expect(pdfData.maintenance).toBe(500);
+  });
+
+  it("generates accountant CSV containing rent, utilities, and escaped values", () => {
+    const csv = buildMonthCsvContent("Sunrise Plaza", "2026-11", [sampleInvoice]);
+
+    expect(csv).toContain("Monthly Rent (INR)");
+    expect(csv).toContain('"Apex, Electronics & Co."');
+    expect(csv).toContain(",45000,");
+    expect(csv).toContain(",6500,");
+    expect(csv).toContain(",Partial");
+  });
+
+  it("builds WhatsApp reminder text without monthly rent", () => {
+    const reminder = buildTenantUtilityReminder(sampleInvoice, "Sunrise Plaza");
+
+    expect(reminder).toContain("Sunrise Plaza");
+    expect(reminder).toContain("6,500");
+    expect(reminder).not.toContain("45000");
+    expect(reminder).not.toContain("45,000");
+    expect(reminder).not.toMatch(/\bRent\b/i);
+  });
+
+  it("neutralizes spreadsheet formula injection in CSV export", () => {
+    const malicious: Invoice = {
+      ...sampleInvoice,
+      businessName: "=CMD|'/C calc'!A0",
+      tenantName: "+SUM(A1:A2)",
+    };
+    const csv = buildMonthCsvContent("Sunrise Plaza", "2026-11", [malicious]);
+
+    expect(csv).toContain("'=CMD|'/C calc'!A0");
+    expect(csv).toContain("'+SUM(A1:A2)");
+  });
+});

@@ -1,0 +1,214 @@
+import {
+  formatINR,
+  formatMonthLabel,
+  getInvoiceCollectedAmount,
+  getInvoiceExpectedTotal,
+  getPaymentStatus,
+} from "@/lib/billing-math";
+import type { Invoice } from "@/types/billing";
+
+export interface PdfInvoiceData {
+  id: string;
+  propertyName: string;
+  billingMonth: string;
+  shop: string;
+  type: Invoice["type"];
+  businessName: string;
+  tenantName: string;
+  prevReading: number;
+  currReading: number;
+  unitsConsumed: number;
+  perUnitRate: number;
+  unitCost: number;
+  fixedCost: number;
+  maintenance: number;
+  totalDue: number;
+  createdAt: number;
+}
+
+/**
+ * Strips internal rent and ledger payment fields before generating a tenant PDF.
+ * Per business rules, PDFs must NEVER include monthly rent.
+ */
+export function toTenantPdfInvoiceData(
+  invoice: Invoice,
+  propertyName: string
+): PdfInvoiceData {
+  return {
+    id: invoice.id,
+    propertyName,
+    billingMonth: invoice.billingMonth,
+    shop: invoice.shop,
+    type: invoice.type,
+    businessName: invoice.businessName,
+    tenantName: invoice.tenantName,
+    prevReading: invoice.prevReading,
+    currReading: invoice.currReading,
+    unitsConsumed: invoice.unitsConsumed,
+    perUnitRate: invoice.perUnitRate,
+    unitCost: invoice.unitCost,
+    fixedCost: invoice.fixedCost,
+    maintenance: invoice.maintenance,
+    totalDue: invoice.totalDue,
+    createdAt: invoice.createdAt,
+  };
+}
+
+/**
+ * Generates a WhatsApp-ready utility reminder message for tenants.
+ * Strictly omits monthly rent, matching the PDF privacy rule.
+ */
+export function buildTenantUtilityReminder(
+  invoice: Invoice,
+  propertyName: string
+): string {
+  const safe = toTenantPdfInvoiceData(invoice, propertyName);
+  const monthLabel = formatMonthLabel(safe.billingMonth);
+  return [
+    `*${safe.propertyName} — Utility Bill (${monthLabel})*`,
+    `Space ${safe.shop} (${safe.type}) • ${safe.businessName}`,
+    `Meter: ${safe.prevReading} → ${safe.currReading} (${safe.unitsConsumed} kWh)`,
+    `• Energy Consumption: ${formatINR(safe.unitCost, 2)}`,
+    `• Shared Facility Electricity: ${formatINR(safe.fixedCost, 2)}`,
+    `• Maintenance Fee: ${formatINR(safe.maintenance)}`,
+    `*Total Utility Due: ${formatINR(safe.totalDue)}*`,
+  ].join("\n");
+}
+
+function escapeCsvCell(value: string | number | boolean): string {
+  let str = String(value);
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on string cells
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function buildMonthCsvContent(
+  propertyName: string,
+  billingMonth: string,
+  invoices: Invoice[]
+): string {
+  const headers = [
+    "Property",
+    "Billing Month",
+    "Space",
+    "Type",
+    "Business Name",
+    "Tenant Name",
+    "Prev Reading (kWh)",
+    "Curr Reading (kWh)",
+    "Units Consumed (kWh)",
+    "Rate per Unit (INR)",
+    "Energy Cost (INR)",
+    "Shared Fixed Charge (INR)",
+    "Maintenance Fee (INR)",
+    "Utility Total Due (INR)",
+    "Monthly Rent (INR)",
+    "Expected Total (INR)",
+    "Rent Paid",
+    "Electricity Paid",
+    "Maintenance Paid",
+    "Collected Amount (INR)",
+    "Outstanding (INR)",
+    "Overall Status",
+  ];
+
+  const rows = invoices.map((inv) => {
+    const expected = getInvoiceExpectedTotal(inv);
+    const collected = getInvoiceCollectedAmount(inv);
+    const outstanding = Math.max(0, expected - collected);
+    const status = getPaymentStatus(inv);
+
+    return [
+      propertyName,
+      billingMonth,
+      inv.shop,
+      inv.type,
+      inv.businessName,
+      inv.tenantName,
+      inv.prevReading,
+      inv.currReading,
+      inv.unitsConsumed,
+      inv.perUnitRate.toFixed(2),
+      inv.unitCost.toFixed(2),
+      inv.fixedCost.toFixed(2),
+      inv.maintenance,
+      inv.totalDue,
+      inv.rentAmount,
+      expected,
+      inv.rentPaid ? "Yes" : "No",
+      inv.electricityPaid ? "Yes" : "No",
+      inv.maintenancePaid ? "Yes" : "No",
+      collected,
+      outstanding,
+      status,
+    ]
+      .map(escapeCsvCell)
+      .join(",");
+  });
+
+  const totals = invoices.reduce(
+    (acc, inv) => {
+      const expected = getInvoiceExpectedTotal(inv);
+      const collected = getInvoiceCollectedAmount(inv);
+      acc.units += inv.unitsConsumed;
+      acc.utility += inv.totalDue;
+      acc.rent += inv.rentAmount;
+      acc.expected += expected;
+      acc.collected += collected;
+      return acc;
+    },
+    { units: 0, utility: 0, rent: 0, expected: 0, collected: 0 }
+  );
+
+  const summaryRow = [
+    propertyName,
+    billingMonth,
+    "TOTAL",
+    "",
+    `${invoices.length} spaces`,
+    "",
+    "",
+    "",
+    totals.units,
+    "",
+    "",
+    "",
+    "",
+    totals.utility,
+    totals.rent,
+    totals.expected,
+    "",
+    "",
+    "",
+    totals.collected,
+    Math.max(0, totals.expected - totals.collected),
+    `Summary (${formatINR(totals.collected)} / ${formatINR(totals.expected)})`,
+  ]
+    .map(escapeCsvCell)
+    .join(",");
+
+  return [headers.map(escapeCsvCell).join(","), ...rows, summaryRow].join("\n");
+}
+
+export function downloadMonthCsv(
+  propertyName: string,
+  billingMonth: string,
+  invoices: Invoice[]
+): void {
+  const csv = buildMonthCsvContent(propertyName, billingMonth, invoices);
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const safeName = propertyName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  a.href = url;
+  a.download = `${safeName}-${billingMonth}-ledger.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

@@ -1,0 +1,357 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Multi-tenant commercial property billing SaaS with Admin Approval Gate.
+// Every billing document (`properties`, `spaces`, `invoices`) is strictly
+// scoped to an approved authenticated landlord via `landlordId == request.auth.uid`.
+// No hardcoded personal emails or UIDs are stored in these rules.
+//
+// Collection: admins
+// Document ID: Firebase Auth UID of an admin (seeded via Console / Admin SDK)
+// Fields:
+//   - role: string (required, == 'admin')
+//   - email: string (optional, 0..254 chars)
+//   - createdAt: number (optional, epoch ms >= 0)
+// Access: Self `get` only (`request.auth.uid == adminId`). Never client-writable.
+//
+// Collection: accessRequests
+// Document ID: Firebase Auth UID of the requesting user
+// Fields:
+//   - uid: string (required, immutable, == request.auth.uid, 1..128 chars)
+//   - email: string (required, 0..254 chars)
+//   - displayName: string (required, 0..150 chars)
+//   - providerId: string (required, 0..64 chars)
+//   - status: string (required, in ['pending', 'approved', 'rejected'])
+//   - requestedAt: number (required, immutable, epoch ms >= 0)
+//   - updatedAt: number (required, epoch ms >= 0)
+//   - reviewedAt: number (optional, epoch ms >= 0)
+//   - reviewedBy: string (optional, 1..128 chars)
+//   - note: string (optional, 0..300 chars)
+//
+// Collection: properties
+// Document ID: auto-generated
+// Fields:
+//   - landlordId: string (required, immutable, == request.auth.uid, 1..128 chars)
+//   - name: string (required, 1..150 chars)
+//   - address: string (optional, 0..300 chars)
+//   - status: string (optional, in ['Active', 'Inactive']; defaults to 'Active' in app)
+//   - createdAt: number (required, immutable, epoch ms >= 0)
+//   - updatedAt: number (required, epoch ms >= 0)
+//
+// Collection: spaces
+// Document ID: auto-generated
+// Fields:
+//   - landlordId: string (required, immutable, == request.auth.uid, 1..128 chars)
+//   - propertyId: string (required, immutable, 1..128 chars)
+//   - type: string (required, in ['Office', 'Showroom'])
+//   - shop: string (required, 1..50 chars)
+//   - businessName: string (required, 0..150 chars)
+//   - name: string (required, 0..150 chars)
+//   - monthlyRent: number (required, >= 0)
+//   - startDate: string (optional, 0..32 chars; allows empty string)
+//   - endDate: string (optional, 0..32 chars; allows empty string)
+//   - lastReading: number (required, >= 0)
+//   - status: string (required, in ['Active', 'Vacant', 'Deleted'])
+//   - createdAt: number (required, immutable, epoch ms >= 0)
+//   - updatedAt: number (required, epoch ms >= 0)
+//
+// Collection: invoices
+// Document ID: `${propertyId}_${billingMonth}_${spaceId}` (or migration ID)
+// Fields:
+//   - landlordId: string (required, immutable, == request.auth.uid, 1..128 chars)
+//   - propertyId: string (required, immutable, 1..128 chars)
+//   - spaceId: string (required, immutable, 1..128 chars)
+//   - billingMonth: string (required, immutable, matches ^\d{4}-(0[1-9]|1[0-2])$)
+//   - shop: string (required, 1..50 chars)
+//   - type: string (required, in ['Office', 'Showroom'])
+//   - businessName: string (required, 0..150 chars)
+//   - tenantName: string (required, 0..150 chars)
+//   - rentAmount: number (required, >= 0)
+//   - masterTotal: number (required, >= 0)
+//   - masterFixed: number (required, >= 0)
+//   - masterConsumption: number (required, >= 0)
+//   - activeSpacesCount: number (required, >= 0)
+//   - totalSubUnits: number (required, >= 0)
+//   - perUnitRate: number (required, >= 0)
+//   - prevReading: number (required, >= 0)
+//   - currReading: number (required, >= 0)
+//   - prevReadingOverridden: bool (optional)
+//   - unitsConsumed: number (required, >= 0)
+//   - unitCost: number (required, >= 0)
+//   - fixedCost: number (required, >= 0)
+//   - maintenance: number (required, >= 0)
+//   - totalDue: number (required, >= 0)
+//   - rentPaid: bool (required)
+//   - electricityPaid: bool (required)
+//   - maintenancePaid: bool (required)
+//   - createdAt: number (required, immutable, epoch ms >= 0)
+//   - updatedAt: number (required, epoch ms >= 0)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isApprovedUser() {
+      return isAdmin() || (
+        isAuthenticated()
+        && exists(/databases/$(database)/documents/accessRequests/$(request.auth.uid))
+        && get(/databases/$(database)/documents/accessRequests/$(request.auth.uid)).data.status == 'approved'
+      );
+    }
+
+    function isDocOwner() {
+      return isApprovedUser() && resource.data.landlordId == request.auth.uid;
+    }
+
+    function uidUnchanged() {
+      return request.resource.data.landlordId == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return request.resource.data.landlordId == resource.data.landlordId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isNonNegativeNumber(val, maxVal) {
+      return val is number && val >= 0 && val <= maxVal;
+    }
+
+    function isValidEpochMs(val) {
+      return val is number && val >= 0 && val <= 9999999999999;
+    }
+
+    function isValidOptionalEpochMs(data, field) {
+      return !(field in data) || isValidEpochMs(data[field]);
+    }
+
+    function isValidSpaceType(val) {
+      return val is string && val in ['Office', 'Showroom'];
+    }
+
+    function isValidSpaceStatus(val) {
+      return val is string && val in ['Active', 'Vacant', 'Deleted'];
+    }
+
+    function isValidOptionalPropertyStatus(data) {
+      return !('status' in data) || (data.status is string && data.status in ['Active', 'Inactive']);
+    }
+
+    function isValidBillingMonth(val) {
+      return val is string && val.matches("^\\d{4}-(0[1-9]|1[0-2])$");
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidAccessRequest(data) {
+      return hasOnlyAllowedFields([
+          'uid', 'email', 'displayName', 'providerId', 'status',
+          'requestedAt', 'updatedAt', 'reviewedAt', 'reviewedBy', 'note'
+        ])
+        && hasRequiredFields([
+          'uid', 'email', 'displayName', 'providerId', 'status',
+          'requestedAt', 'updatedAt'
+        ])
+        && isValidString(data.uid, 1, 128)
+        && isValidString(data.email, 0, 254)
+        && isValidString(data.displayName, 0, 150)
+        && isValidString(data.providerId, 0, 64)
+        && data.status is string
+        && data.status in ['pending', 'approved', 'rejected']
+        && isValidEpochMs(data.requestedAt)
+        && isValidEpochMs(data.updatedAt)
+        && isValidOptionalEpochMs(data, 'reviewedAt')
+        && isValidOptionalString(data, 'reviewedBy', 1, 128)
+        && isValidOptionalString(data, 'note', 0, 300);
+    }
+
+    function isValidProperty(data) {
+      return hasOnlyAllowedFields(['landlordId', 'name', 'address', 'status', 'createdAt', 'updatedAt'])
+        && hasRequiredFields(['landlordId', 'name', 'createdAt', 'updatedAt'])
+        && isValidString(data.landlordId, 1, 128)
+        && isValidString(data.name, 1, 150)
+        && isValidOptionalString(data, 'address', 0, 300)
+        && isValidOptionalPropertyStatus(data)
+        && isValidEpochMs(data.createdAt)
+        && isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidSpace(data) {
+      return hasOnlyAllowedFields([
+          'landlordId', 'propertyId', 'type', 'shop', 'businessName', 'name',
+          'monthlyRent', 'startDate', 'endDate', 'lastReading', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && hasRequiredFields([
+          'landlordId', 'propertyId', 'type', 'shop', 'businessName', 'name',
+          'monthlyRent', 'lastReading', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.landlordId, 1, 128)
+        && isValidString(data.propertyId, 1, 128)
+        && isValidSpaceType(data.type)
+        && isValidString(data.shop, 1, 50)
+        && isValidString(data.businessName, 0, 150)
+        && isValidString(data.name, 0, 150)
+        && isNonNegativeNumber(data.monthlyRent, 1000000000)
+        && isValidOptionalString(data, 'startDate', 0, 32)
+        && isValidOptionalString(data, 'endDate', 0, 32)
+        && isNonNegativeNumber(data.lastReading, 1000000000)
+        && isValidSpaceStatus(data.status)
+        && isValidEpochMs(data.createdAt)
+        && isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidInvoice(data) {
+      return hasOnlyAllowedFields([
+          'landlordId', 'propertyId', 'spaceId', 'billingMonth', 'shop', 'type',
+          'businessName', 'tenantName', 'rentAmount', 'masterTotal', 'masterFixed',
+          'masterConsumption', 'activeSpacesCount', 'totalSubUnits', 'perUnitRate',
+          'prevReading', 'currReading', 'prevReadingOverridden', 'unitsConsumed',
+          'unitCost', 'fixedCost', 'maintenance', 'totalDue',
+          'rentPaid', 'electricityPaid', 'maintenancePaid',
+          'createdAt', 'updatedAt'
+        ])
+        && hasRequiredFields([
+          'landlordId', 'propertyId', 'spaceId', 'billingMonth', 'shop', 'type',
+          'businessName', 'tenantName', 'rentAmount', 'masterTotal', 'masterFixed',
+          'masterConsumption', 'activeSpacesCount', 'totalSubUnits', 'perUnitRate',
+          'prevReading', 'currReading', 'unitsConsumed',
+          'unitCost', 'fixedCost', 'maintenance', 'totalDue',
+          'rentPaid', 'electricityPaid', 'maintenancePaid',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.landlordId, 1, 128)
+        && isValidString(data.propertyId, 1, 128)
+        && isValidString(data.spaceId, 1, 128)
+        && isValidBillingMonth(data.billingMonth)
+        && isValidString(data.shop, 1, 50)
+        && isValidSpaceType(data.type)
+        && isValidString(data.businessName, 0, 150)
+        && isValidString(data.tenantName, 0, 150)
+        && isNonNegativeNumber(data.rentAmount, 1000000000)
+        && isNonNegativeNumber(data.masterTotal, 1000000000)
+        && isNonNegativeNumber(data.masterFixed, 1000000000)
+        && isNonNegativeNumber(data.masterConsumption, 1000000000)
+        && isNonNegativeNumber(data.activeSpacesCount, 100000)
+        && isNonNegativeNumber(data.totalSubUnits, 1000000000)
+        && isNonNegativeNumber(data.perUnitRate, 1000000000)
+        && isNonNegativeNumber(data.prevReading, 1000000000)
+        && isNonNegativeNumber(data.currReading, 1000000000)
+        && isValidOptionalBool(data, 'prevReadingOverridden')
+        && isNonNegativeNumber(data.unitsConsumed, 1000000000)
+        && isNonNegativeNumber(data.unitCost, 1000000000)
+        && isNonNegativeNumber(data.fixedCost, 1000000000)
+        && isNonNegativeNumber(data.maintenance, 1000000000)
+        && isNonNegativeNumber(data.totalDue, 1000000000)
+        && data.rentPaid is bool
+        && data.electricityPaid is bool
+        && data.maintenancePaid is bool
+        && isValidEpochMs(data.createdAt)
+        && isValidEpochMs(data.updatedAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /admins/{adminId} {
+      allow get: if isAuthenticated() && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
+    match /accessRequests/{requestId} {
+      allow get: if (isAuthenticated() && request.auth.uid == requestId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAuthenticated()
+        && request.auth.uid == requestId
+        && isValidAccessRequest(request.resource.data)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && !('reviewedAt' in request.resource.data)
+        && !('reviewedBy' in request.resource.data);
+      allow update: if isAdmin()
+        && isValidAccessRequest(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid', 'requestedAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /properties/{propertyId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isApprovedUser()
+        && uidUnchanged()
+        && isValidProperty(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['landlordId', 'createdAt'])
+        && isValidProperty(request.resource.data);
+    }
+
+    match /spaces/{spaceId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isApprovedUser()
+        && uidUnchanged()
+        && isValidSpace(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['landlordId', 'propertyId', 'createdAt'])
+        && isValidSpace(request.resource.data);
+    }
+
+    match /invoices/{invoiceId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isApprovedUser()
+        && uidUnchanged()
+        && isValidInvoice(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['landlordId', 'propertyId', 'spaceId', 'billingMonth', 'createdAt'])
+        && isValidInvoice(request.resource.data);
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
