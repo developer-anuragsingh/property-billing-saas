@@ -34,9 +34,10 @@ yarn-error.log*
 .env*
 !.env.example
 
-# firebase local project mapping & V20 data backups
+# firebase local project mapping, deploy cache & V20 data backups
 .firebaserc
 !.firebaserc.example
+.firebase/
 v20-backup*.json
 
 # vercel
