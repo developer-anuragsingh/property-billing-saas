@@ -133,7 +133,7 @@ export function AdminApprovalsDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-4xl max-h-[88vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-4xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
           <DialogHeader className="border-b border-border/60 pb-3">
             <div className="flex items-start gap-3 pr-6">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
@@ -188,7 +188,7 @@ export function AdminApprovalsDialog({
               No {filter === "all" ? "" : `${filter} `}access requests yet.
             </div>
           ) : (
-            <div className="rounded-lg border overflow-x-auto">
+            <div className="rounded-lg border overflow-auto min-h-0 flex-1">
               <Table>
                 <TableHeader>
                   <TableRow>

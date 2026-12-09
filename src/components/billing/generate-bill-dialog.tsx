@@ -184,7 +184,7 @@ export function GenerateBillDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-5xl max-h-[90vh] flex flex-col">
+      <DialogContent className="sm:max-w-5xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
         <DialogHeader className="border-b border-border/60 pb-3">
           <div className="flex items-start gap-3 pr-6">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
@@ -203,7 +203,7 @@ export function GenerateBillDialog({
           </div>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 overflow-hidden flex-1">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 overflow-hidden flex-1 min-h-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="billing-month">Billing Month</Label>
@@ -292,7 +292,7 @@ export function GenerateBillDialog({
             </div>
           </div>
 
-          <div className="overflow-auto flex-1 border rounded-md">
+          <div className="overflow-auto flex-1 min-h-0 border rounded-md">
             <Table>
               <TableHeader>
                 <TableRow>

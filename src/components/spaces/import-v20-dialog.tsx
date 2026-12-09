@@ -98,7 +98,7 @@ export function ImportV20Dialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
         <DialogHeader className="border-b border-border/60 pb-3">
           <div className="flex items-start gap-3 pr-6">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
@@ -116,7 +116,8 @@ export function ImportV20Dialog({
           </div>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 gap-3">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
           <div className="space-y-1.5">
             <Label htmlFor="v20-file">V20 Backup JSON File</Label>
             <div className="flex items-center gap-2">
@@ -195,6 +196,7 @@ export function ImportV20Dialog({
               <AlertDescription>{parseError}</AlertDescription>
             </Alert>
           )}
+          </div>
 
           <DialogFooter>
             <Button

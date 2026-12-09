@@ -97,7 +97,7 @@ export function SpacesDirectoryDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-4xl max-h-[85vh] flex flex-col">
+        <DialogContent className="sm:max-w-5xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
           <DialogHeader className="border-b border-border/60 pb-4">
             <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
               <div className="flex items-start gap-3">
@@ -135,18 +135,18 @@ export function SpacesDirectoryDialog({
             </div>
           </DialogHeader>
 
-          <div className="overflow-auto flex-1 rounded-xl border border-border/80 bg-card/50">
+          <div className="overflow-auto min-h-0 flex-1 rounded-xl border border-border/80 bg-card/50">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Space</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Business &amp; Tenant</TableHead>
-                  <TableHead className="text-right">Monthly Rent</TableHead>
-                  <TableHead className="text-right">Last Reading</TableHead>
-                  <TableHead>Lease</TableHead>
+                  <TableHead className="text-right whitespace-nowrap">Monthly Rent</TableHead>
+                  <TableHead className="text-right whitespace-nowrap">Last Reading</TableHead>
+                  <TableHead className="whitespace-nowrap">Lease</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead className="text-right whitespace-nowrap">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -162,34 +162,45 @@ export function SpacesDirectoryDialog({
                 ) : (
                   visibleSpaces.map((space) => (
                     <TableRow key={space.id}>
-                      <TableCell className="font-medium">{space.shop}</TableCell>
-                      <TableCell>{space.type}</TableCell>
-                      <TableCell>
-                        <div className="font-medium">{space.businessName}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {space.name}
-                          {space.phone || (space.whatsappContacts && space.whatsappContacts.length > 0)
-                            ? ` • ${formatSpacePhonesSummary(space.phone, space.whatsappContacts)}`
-                            : ""}
-                        </div>
+                      <TableCell className="font-medium whitespace-nowrap">
+                        {space.shop}
                       </TableCell>
-                      <TableCell className="text-right font-mono">
+                      <TableCell className="whitespace-nowrap">{space.type}</TableCell>
+                      <TableCell className="max-w-[260px] whitespace-normal align-top">
+                        <div className="font-medium leading-snug break-words">
+                          {space.businessName}
+                        </div>
+                        <div className="text-xs text-muted-foreground mt-0.5 break-words">
+                          {space.name}
+                        </div>
+                        {(space.phone ||
+                          (space.whatsappContacts &&
+                            space.whatsappContacts.length > 0)) && (
+                          <div className="text-[11px] text-muted-foreground/90 mt-0.5 leading-snug break-words">
+                            {formatSpacePhonesSummary(
+                              space.phone,
+                              space.whatsappContacts
+                            )}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right font-mono whitespace-nowrap">
                         {maskINR(space.monthlyRent)}
                       </TableCell>
-                      <TableCell className="text-right font-mono">
+                      <TableCell className="text-right font-mono whitespace-nowrap">
                         {space.lastReading} kWh
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
+                      <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                         {space.startDate || space.endDate
                           ? `${space.startDate || "—"} → ${space.endDate || "—"}`
                           : "—"}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="whitespace-nowrap">
                         <Badge variant={statusBadgeVariant(space.status)}>
                           {space.status}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
                           <Button
                             type="button"

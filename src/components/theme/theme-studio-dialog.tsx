@@ -84,7 +84,7 @@ export function ThemeStudioDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-4xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader className="border-b border-border/60 pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
             <div className="flex items-start gap-3">

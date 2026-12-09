@@ -121,7 +121,7 @@ export function ManagePropertiesDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl max-h-[88vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-3xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
         <DialogHeader className="border-b border-border/60 pb-3">
           <div className="flex flex-wrap items-start justify-between gap-3 pr-8">
             <div className="flex items-start gap-3">
@@ -186,7 +186,7 @@ export function ManagePropertiesDialog({
               : `No ${filter} properties found.`}
           </div>
         ) : (
-          <div className="rounded-xl border border-border/80 bg-card overflow-x-auto">
+          <div className="rounded-xl border border-border/80 bg-card overflow-auto min-h-0 flex-1">
             <Table>
               <TableHeader>
                 <TableRow>

@@ -178,7 +178,7 @@ export function PropertyModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
         <DialogHeader className="border-b border-border/60 pb-3">
           <div className="flex items-start gap-3 pr-6">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
@@ -204,19 +204,21 @@ export function PropertyModal({
           </div>
         </DialogHeader>
         {pendingSave ? (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-tone-outstanding-accent/35 bg-tone-outstanding-accent/10 p-3.5 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-tone-outstanding">
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-                <span>You are updating existing property settings:</span>
+          <div className="flex flex-col flex-1 min-h-0 gap-4">
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+              <div className="rounded-xl border border-tone-outstanding-accent/35 bg-tone-outstanding-accent/10 p-3.5 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-tone-outstanding">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>You are updating existing property settings:</span>
+                </div>
+                <ul className="space-y-1.5 pl-6 list-disc text-xs text-foreground">
+                  {pendingSave.changes.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
               </div>
-              <ul className="space-y-1.5 pl-6 list-disc text-xs text-foreground">
-                {pendingSave.changes.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
+              {error && <p className="text-sm text-destructive">{error}</p>}
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
             <DialogFooter>
               <Button
                 type="button"
@@ -237,7 +239,8 @@ export function PropertyModal({
             </DialogFooter>
           </div>
         ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 gap-3">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-3.5 pr-1">
           <div className="space-y-1.5">
             <Label htmlFor="property-name">Property / Building Name</Label>
             <Input
@@ -387,6 +390,7 @@ export function PropertyModal({
           )}
 
           {error && <p className="text-sm text-destructive">{error}</p>}
+          </div>
           <DialogFooter>
             <Button
               type="button"
