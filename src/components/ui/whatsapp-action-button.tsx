@@ -8,6 +8,7 @@ import {
   ExternalLink,
   MessageCircle,
   Send,
+  UserRound,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -19,11 +20,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { HoverTip } from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/toast-provider";
-import { buildWhatsAppDeepLinks } from "@/lib/export-utils";
+import { buildWhatsAppContactLinks } from "@/lib/export-utils";
 import { cn } from "@/lib/utils";
+import type { WhatsAppContact } from "@/types/billing";
 
 interface WhatsAppActionButtonProps {
   phone?: string | null;
+  contacts?: WhatsAppContact[] | null;
+  contactFallbackName?: string;
   message: string;
   recipientLabel?: string;
   variant?: "pill" | "compact" | "icon";
@@ -33,11 +37,13 @@ interface WhatsAppActionButtonProps {
 }
 
 /**
- * Renders a 1-click WhatsApp link when 1 number is saved on the tenant,
- * or a clean recipient dropdown picker (plus "Open all") when 2+ numbers are saved.
+ * Renders a 1-click WhatsApp link when 1 contact is saved on the tenant,
+ * or a clean named recipient dropdown picker (plus "Open all") when 2+ contacts are saved.
  */
 export function WhatsAppActionButton({
   phone,
+  contacts,
+  contactFallbackName,
   message,
   recipientLabel,
   variant = "pill",
@@ -49,8 +55,16 @@ export function WhatsAppActionButton({
   const [copied, setCopied] = useState(false);
 
   const recipients = useMemo(
-    () => buildWhatsAppDeepLinks(phone, message),
-    [phone, message]
+    () =>
+      buildWhatsAppContactLinks(
+        {
+          name: contactFallbackName,
+          phone,
+          whatsappContacts: contacts,
+        },
+        message
+      ),
+    [contactFallbackName, phone, contacts, message]
   );
 
   if (recipients.length === 0) {
@@ -76,7 +90,7 @@ export function WhatsAppActionButton({
     }
     if (blockedCount > 0) {
       toast(
-        "Browser blocked extra WhatsApp tabs — allow pop-ups or pick numbers one by one.",
+        "Browser blocked extra WhatsApp tabs — allow pop-ups or pick contacts one by one.",
         "info"
       );
     }
@@ -93,12 +107,15 @@ export function WhatsAppActionButton({
 
   if (recipients.length === 1) {
     const single = recipients[0];
+    const singleTip = tooltip
+      ? `${tooltip} — ${single.name} (${single.display})`
+      : `Send to ${single.name} (${single.display}) on WhatsApp`;
     const singleNode = (
       <a
         href={single.href}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={ariaLabel ?? `Send WhatsApp message to ${single.display}`}
+        aria-label={ariaLabel ?? `Send WhatsApp message to ${single.name}`}
         className={cn(triggerStyles, variant === "icon" && "w-8 px-0", className)}
       >
         <MessageCircle className={iconSize} />
@@ -106,14 +123,14 @@ export function WhatsAppActionButton({
       </a>
     );
 
-    return tooltip ? <HoverTip text={tooltip}>{singleNode}</HoverTip> : singleNode;
+    return <HoverTip text={singleTip}>{singleNode}</HoverTip>;
   }
 
   const triggerContent = (
     <DropdownMenuTrigger
       aria-label={
         ariaLabel ??
-        `Choose WhatsApp number (${recipients.length} saved)`
+        `Choose WhatsApp contact (${recipients.length} saved)`
       }
       className={cn(triggerStyles, className)}
     >
@@ -132,21 +149,21 @@ export function WhatsAppActionButton({
   return (
     <DropdownMenu>
       {tooltip ? (
-        <HoverTip text={`${tooltip} (${recipients.length} numbers saved)`}>
+        <HoverTip text={`${tooltip} (${recipients.length} contacts saved)`}>
           {triggerContent}
         </HoverTip>
       ) : (
         triggerContent
       )}
-      <DropdownMenuContent align="end" className="w-auto min-w-64 p-1.5">
+      <DropdownMenuContent align="end" className="w-auto min-w-68 p-1.5">
         <DropdownMenuLabel className="flex items-center justify-between gap-2 px-2 py-1 text-[11px]">
           <span className="truncate">
             {recipientLabel
               ? `Send to ${recipientLabel}`
-              : "Choose WhatsApp Number"}
+              : "Select Contact Person"}
           </span>
           <span className="text-[10px] font-mono text-muted-foreground">
-            {recipients.length} saved
+            {recipients.length} contacts
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
@@ -164,15 +181,22 @@ export function WhatsAppActionButton({
             className="flex items-center justify-between gap-3 px-2 py-1.5 cursor-pointer"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <MessageCircle className="h-3.5 w-3.5 text-tone-collected shrink-0" />
-              <span className="font-mono text-xs font-medium">
-                {entry.display}
-              </span>
-              {idx === 0 && (
-                <span className="rounded bg-tone-collected-accent/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-tone-collected">
-                  Primary
-                </span>
-              )}
+              <UserRound className="h-3.5 w-3.5 text-tone-collected shrink-0" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-foreground truncate max-w-36">
+                    {entry.name}
+                  </span>
+                  {idx === 0 && (
+                    <span className="rounded bg-tone-collected-accent/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-tone-collected shrink-0">
+                      Primary
+                    </span>
+                  )}
+                </div>
+                <div className="font-mono text-[11px] text-muted-foreground">
+                  {entry.display}
+                </div>
+              </div>
             </div>
             <ExternalLink className="h-3 w-3 text-muted-foreground shrink-0" />
           </DropdownMenuItem>

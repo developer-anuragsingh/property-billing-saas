@@ -57,7 +57,7 @@ import {
 import {
   formatPaymentAuditLabel,
   formatPaymentAuditTooltip,
-  parseWhatsAppPhones,
+  resolveSpaceWhatsAppContacts,
 } from "@/lib/export-utils";
 import {
   buildTenantConsolidatedPendingMessage,
@@ -883,11 +883,17 @@ export function TenantPaymentSummaryView({
                             activeRangeMeta.label
                           );
                         const hasWaRecipient =
-                          parseWhatsAppPhones(item.phone).length > 0;
+                          resolveSpaceWhatsAppContacts({
+                            name: item.tenantName,
+                            phone: item.phone,
+                            whatsappContacts: item.whatsappContacts,
+                          }).length > 0;
                         return (
                           <div className="inline-flex items-center gap-1.5">
                             <WhatsAppActionButton
                               phone={item.phone}
+                              contacts={item.whatsappContacts}
+                              contactFallbackName={item.tenantName}
                               message={pendingMessage}
                               recipientLabel={`#${item.shop} • ${item.businessName}`}
                               variant="compact"
@@ -1175,6 +1181,8 @@ function FragmentRows({
             <div className="inline-flex items-center gap-1">
               <WhatsAppActionButton
                 phone={item.phone}
+                contacts={item.whatsappContacts}
+                contactFallbackName={item.tenantName}
                 message={pendingMessage}
                 recipientLabel={`#${item.shop} • ${item.businessName}`}
                 variant="icon"
@@ -1186,7 +1194,11 @@ function FragmentRows({
                 variant="ghost"
                 size="icon"
                 title={
-                  parseWhatsAppPhones(item.phone).length > 0
+                  resolveSpaceWhatsAppContacts({
+                    name: item.tenantName,
+                    phone: item.phone,
+                    whatsappContacts: item.whatsappContacts,
+                  }).length > 0
                     ? "Copy consolidated pending payment summary"
                     : "Copy summary (add WhatsApp phone in Spaces for 1-click send)"
                 }

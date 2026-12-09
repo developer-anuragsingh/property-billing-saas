@@ -25,6 +25,7 @@ import type {
   PropertyStatus,
   Space,
   SpaceInput,
+  WhatsAppContact,
 } from "@/types/billing";
 
 export function isPropertyActive(
@@ -243,6 +244,19 @@ export async function deleteProperty(propertyId: string): Promise<void> {
   await deleteDoc(doc(db, "properties", propertyId));
 }
 
+function sanitizeWhatsAppContacts(
+  contacts?: WhatsAppContact[]
+): WhatsAppContact[] | undefined {
+  if (contacts === undefined) return undefined;
+  return contacts
+    .map((c) => ({
+      name: c.name.trim().slice(0, 80),
+      phone: c.phone.trim().slice(0, 24),
+    }))
+    .filter((c) => c.name.length > 0 && c.phone.length >= 7)
+    .slice(0, 6);
+}
+
 export async function createSpace(
   landlordId: string,
   propertyId: string,
@@ -250,6 +264,7 @@ export async function createSpace(
 ): Promise<string> {
   const db = requireDb();
   const now = Date.now();
+  const cleanContacts = sanitizeWhatsAppContacts(input.whatsappContacts);
   const ref = await addDoc(collection(db, "spaces"), {
     landlordId,
     propertyId,
@@ -258,6 +273,7 @@ export async function createSpace(
     businessName: input.businessName.trim(),
     name: input.name.trim(),
     phone: input.phone?.trim() ?? "",
+    ...(cleanContacts !== undefined ? { whatsappContacts: cleanContacts } : {}),
     createdAt: now,
     updatedAt: now,
   });
@@ -269,6 +285,7 @@ export async function updateSpace(
   input: Partial<SpaceInput>
 ): Promise<void> {
   const db = requireDb();
+  const cleanContacts = sanitizeWhatsAppContacts(input.whatsappContacts);
   await updateDoc(doc(db, "spaces", spaceId), {
     ...input,
     ...(input.shop !== undefined ? { shop: input.shop.trim() } : {}),
@@ -277,6 +294,7 @@ export async function updateSpace(
       : {}),
     ...(input.name !== undefined ? { name: input.name.trim() } : {}),
     ...(input.phone !== undefined ? { phone: input.phone.trim() } : {}),
+    ...(cleanContacts !== undefined ? { whatsappContacts: cleanContacts } : {}),
     updatedAt: Date.now(),
   });
 }

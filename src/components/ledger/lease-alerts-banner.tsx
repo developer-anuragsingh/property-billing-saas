@@ -172,6 +172,8 @@ export function LeaseAlertsBanner({
                     {waMessage && (
                       <WhatsAppActionButton
                         phone={alert.space.phone}
+                        contacts={alert.space.whatsappContacts}
+                        contactFallbackName={alert.space.name}
                         message={waMessage}
                         recipientLabel={`#${alert.space.shop} • ${alert.space.businessName}`}
                         variant="compact"

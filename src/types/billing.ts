@@ -23,6 +23,11 @@ export interface Property {
   updatedAt: number;
 }
 
+export interface WhatsAppContact {
+  name: string;
+  phone: string;
+}
+
 export interface Space {
   id: string;
   landlordId: string;
@@ -32,6 +37,7 @@ export interface Space {
   businessName: string;
   name: string;
   phone?: string;
+  whatsappContacts?: WhatsAppContact[];
   monthlyRent: number;
   startDate: string;
   endDate: string;
@@ -47,6 +53,7 @@ export interface SpaceInput {
   businessName: string;
   name: string;
   phone?: string;
+  whatsappContacts?: WhatsAppContact[];
   monthlyRent: number;
   startDate: string;
   endDate: string;

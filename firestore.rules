@@ -54,6 +54,7 @@ rules_version = '2';
 //   - businessName: string (required, 0..150 chars)
 //   - name: string (required, 0..150 chars)
 //   - phone: string (optional, 0..160 chars)
+//   - whatsappContacts: list<{ name: string (1..80), phone: string (7..24) }> (optional, max 6 items)
 //   - monthlyRent: number (required, >= 0)
 //   - startDate: string (optional, 0..32 chars; allows empty string)
 //   - endDate: string (optional, 0..32 chars; allows empty string)
@@ -242,11 +243,36 @@ service cloud.firestore {
         && isValidEpochMs(data.updatedAt);
     }
 
+    function isValidWhatsAppContact(contact) {
+      return contact is map
+        && contact.keys().hasAll(['name', 'phone'])
+        && contact.keys().hasOnly(['name', 'phone'])
+        && isValidString(contact.name, 1, 80)
+        && isValidString(contact.phone, 7, 24);
+    }
+
+    function isValidWhatsAppContactAt(contacts, idx) {
+      return idx >= contacts.size() || isValidWhatsAppContact(contacts[idx]);
+    }
+
+    function isValidOptionalWhatsAppContacts(data) {
+      return !('whatsappContacts' in data) || (
+        data.whatsappContacts is list
+        && data.whatsappContacts.size() <= 6
+        && isValidWhatsAppContactAt(data.whatsappContacts, 0)
+        && isValidWhatsAppContactAt(data.whatsappContacts, 1)
+        && isValidWhatsAppContactAt(data.whatsappContacts, 2)
+        && isValidWhatsAppContactAt(data.whatsappContacts, 3)
+        && isValidWhatsAppContactAt(data.whatsappContacts, 4)
+        && isValidWhatsAppContactAt(data.whatsappContacts, 5)
+      );
+    }
+
     function isValidSpace(data) {
       return hasOnlyAllowedFields([
           'landlordId', 'propertyId', 'type', 'shop', 'businessName', 'name',
-          'phone', 'monthlyRent', 'startDate', 'endDate', 'lastReading', 'status',
-          'createdAt', 'updatedAt'
+          'phone', 'whatsappContacts', 'monthlyRent', 'startDate', 'endDate',
+          'lastReading', 'status', 'createdAt', 'updatedAt'
         ])
         && hasRequiredFields([
           'landlordId', 'propertyId', 'type', 'shop', 'businessName', 'name',
@@ -259,6 +285,7 @@ service cloud.firestore {
         && isValidString(data.businessName, 0, 150)
         && isValidString(data.name, 0, 150)
         && isValidOptionalString(data, 'phone', 0, 160)
+        && isValidOptionalWhatsAppContacts(data)
         && isNonNegativeNumber(data.monthlyRent, 1000000000)
         && isValidOptionalString(data, 'startDate', 0, 32)
         && isValidOptionalString(data, 'endDate', 0, 32)

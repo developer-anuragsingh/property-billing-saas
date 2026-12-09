@@ -76,7 +76,7 @@ import {
   downloadMonthCsv,
   formatPaymentAuditLabel,
   formatPaymentAuditTooltip,
-  parseWhatsAppPhones,
+  resolveSpaceWhatsAppContacts,
 } from "@/lib/export-utils";
 import {
   PAYMENT_MODES,
@@ -127,8 +127,8 @@ export function MonthlyAccordionLedger({
   } | null>(null);
   const [voiding, setVoiding] = useState(false);
 
-  const phoneBySpaceId = useMemo(
-    () => new Map(spaces.map((s) => [s.id, s.phone ?? ""])),
+  const spaceById = useMemo(
+    () => new Map(spaces.map((s) => [s.id, s])),
     [spaces]
   );
 
@@ -583,7 +583,7 @@ export function MonthlyAccordionLedger({
                       <TableBody>
                         {filteredInvoices.map((inv) => {
                           const status = getPaymentStatus(inv);
-                          const spacePhone = phoneBySpaceId.get(inv.spaceId);
+                          const space = spaceById.get(inv.spaceId);
                           const waMessage = buildTenantUtilityReminder(
                             inv,
                             propertyName
@@ -646,7 +646,9 @@ export function MonthlyAccordionLedger({
                               <TableCell className="text-right">
                                 <div className="inline-flex items-center gap-1">
                                   <WhatsAppActionButton
-                                    phone={spacePhone}
+                                    phone={space?.phone}
+                                    contacts={space?.whatsappContacts}
+                                    contactFallbackName={space?.name ?? inv.tenantName}
                                     message={waMessage}
                                     recipientLabel={`#${inv.shop} • ${inv.businessName}`}
                                     variant="icon"
@@ -691,9 +693,13 @@ export function MonthlyAccordionLedger({
                       const electricAmount = getInvoiceElectricityAmount(inv);
                       const utilityPaid =
                         inv.electricityPaid && inv.maintenancePaid;
-                      const spacePhone = phoneBySpaceId.get(inv.spaceId);
+                      const space = spaceById.get(inv.spaceId);
                       const hasWaRecipient =
-                        parseWhatsAppPhones(spacePhone).length > 0;
+                        resolveSpaceWhatsAppContacts({
+                          name: space?.name ?? inv.tenantName,
+                          phone: space?.phone,
+                          whatsappContacts: space?.whatsappContacts,
+                        }).length > 0;
                       const waMessage = buildTenantUtilityReminder(
                         inv,
                         propertyName
@@ -918,7 +924,9 @@ export function MonthlyAccordionLedger({
 
                             <div className="flex items-center gap-1.5 pt-2.5 border-t border-border/60">
                               <WhatsAppActionButton
-                                phone={spacePhone}
+                                phone={space?.phone}
+                                contacts={space?.whatsappContacts}
+                                contactFallbackName={space?.name ?? inv.tenantName}
                                 message={waMessage}
                                 recipientLabel={`#${inv.shop} • ${inv.businessName}`}
                                 variant="pill"

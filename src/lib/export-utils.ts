@@ -5,7 +5,7 @@ import {
   getInvoiceExpectedTotal,
   getPaymentStatus,
 } from "@/lib/billing-math";
-import type { Invoice, PaymentMode } from "@/types/billing";
+import type { Invoice, PaymentMode, WhatsAppContact } from "@/types/billing";
 
 export interface PdfInvoiceData {
   id: string;
@@ -116,7 +116,18 @@ export interface ParsedWhatsAppPhone {
   display: string;
 }
 
-export interface WhatsAppRecipient extends ParsedWhatsAppPhone {
+export interface ResolvedWhatsAppContact extends ParsedWhatsAppPhone {
+  name: string;
+}
+
+export interface PhoneValidationResult {
+  valid: boolean;
+  digits: string | null;
+  display: string | null;
+  error?: string;
+}
+
+export interface WhatsAppRecipient extends ResolvedWhatsAppContact {
   href: string;
 }
 
@@ -131,23 +142,114 @@ export function formatWhatsAppDisplay(digits: string): string {
 }
 
 /**
+ * Validates and normalizes an Indian or international mobile number for WhatsApp.
+ */
+export function validateWhatsAppPhone(
+  rawPhone?: string | null
+): PhoneValidationResult {
+  const trimmed = rawPhone?.trim() ?? "";
+  if (!trimmed) {
+    return {
+      valid: false,
+      digits: null,
+      display: null,
+      error: "Mobile number is required.",
+    };
+  }
+
+  if (!/^\+?[\d\s()-]+$/.test(trimmed)) {
+    return {
+      valid: false,
+      digits: null,
+      display: null,
+      error: "Use digits only (spaces, +, -, and () allowed).",
+    };
+  }
+
+  const hasExplicitPlus = trimmed.startsWith("+");
+  let digits = trimmed.replace(/\D/g, "");
+  if (!digits) {
+    return {
+      valid: false,
+      digits: null,
+      display: null,
+      error: "Enter a valid mobile number.",
+    };
+  }
+
+  if (!hasExplicitPlus && digits.length === 11 && digits.startsWith("0")) {
+    digits = digits.slice(1);
+  }
+
+  if (!hasExplicitPlus && digits.length === 10) {
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      return {
+        valid: false,
+        digits: null,
+        display: null,
+        error: "Indian mobile numbers must be 10 digits starting with 6, 7, 8, or 9.",
+      };
+    }
+    if (/^(\d)\1{9}$/.test(digits)) {
+      return {
+        valid: false,
+        digits: null,
+        display: null,
+        error: "Enter a real mobile number (repeating digits are invalid).",
+      };
+    }
+    digits = `91${digits}`;
+  } else if (digits.startsWith("91")) {
+    if (digits.length !== 12 || !/^91[6-9]\d{9}$/.test(digits)) {
+      return {
+        valid: false,
+        digits: null,
+        display: null,
+        error: "Indian +91 numbers must have 10 digits starting with 6, 7, 8, or 9.",
+      };
+    }
+    if (/^(\d)\1{9}$/.test(digits.slice(2))) {
+      return {
+        valid: false,
+        digits: null,
+        display: null,
+        error: "Enter a real mobile number (repeating digits are invalid).",
+      };
+    }
+  } else {
+    if (digits.length < 11 || digits.length > 15 || !/^[1-9]/.test(digits)) {
+      return {
+        valid: false,
+        digits: null,
+        display: null,
+        error:
+          "Enter a 10-digit Indian mobile or full international number (+country code, 11–15 digits).",
+      };
+    }
+    if (/^(\d)\1+$/.test(digits)) {
+      return {
+        valid: false,
+        digits: null,
+        display: null,
+        error: "Enter a real mobile number (repeating digits are invalid).",
+      };
+    }
+  }
+
+  return {
+    valid: true,
+    digits,
+    display: formatWhatsAppDisplay(digits),
+  };
+}
+
+/**
  * Normalizes a single tenant phone string into WhatsApp-ready E.164 digits (without '+').
  * Defaults 10-digit Indian mobile numbers to country code 91.
  */
 export function normalizeWhatsAppPhone(rawPhone?: string | null): string | null {
-  if (!rawPhone) return null;
-  let digits = rawPhone.replace(/\D/g, "");
-  if (!digits) return null;
-  if (digits.length === 11 && digits.startsWith("0")) {
-    digits = digits.slice(1);
-  }
-  if (digits.length === 10) {
-    digits = `91${digits}`;
-  }
-  if (digits.length < 11 || digits.length > 15) {
-    return null;
-  }
-  return digits;
+  const result = validateWhatsAppPhone(rawPhone);
+  return result.valid ? result.digits : null;
 }
 
 /**
@@ -183,9 +285,53 @@ export function parseWhatsAppPhones(
 }
 
 /**
+ * Resolves named WhatsApp contacts on a space, falling back cleanly to legacy phone strings.
+ */
+export function resolveSpaceWhatsAppContacts(options?: {
+  name?: string | null;
+  phone?: string | null;
+  whatsappContacts?: WhatsAppContact[] | null;
+}): ResolvedWhatsAppContact[] {
+  const seen = new Set<string>();
+  const resolved: ResolvedWhatsAppContact[] = [];
+
+  if (options?.whatsappContacts && options.whatsappContacts.length > 0) {
+    for (const entry of options.whatsappContacts) {
+      const validated = validateWhatsAppPhone(entry.phone);
+      if (!validated.valid || !validated.digits || !validated.display) continue;
+      if (seen.has(validated.digits)) continue;
+      seen.add(validated.digits);
+      const cleanName =
+        entry.name?.trim() ||
+        (resolved.length === 0 ? options.name?.trim() : "") ||
+        `Contact ${resolved.length + 1}`;
+      resolved.push({
+        name: cleanName.slice(0, 80),
+        digits: validated.digits,
+        display: validated.display,
+      });
+      if (resolved.length >= MAX_WHATSAPP_PHONES_PER_SPACE) break;
+    }
+    if (resolved.length > 0) return resolved;
+  }
+
+  const parsed = parseWhatsAppPhones(options?.phone);
+  return parsed.map((entry, idx) => ({
+    name:
+      idx === 0 && options?.name?.trim()
+        ? options.name.trim().slice(0, 80)
+        : `Contact ${idx + 1}`,
+    digits: entry.digits,
+    display: entry.display,
+  }));
+}
+
+/**
  * Serializes a list of normalized/display numbers cleanly inside Firestore's space.phone limit.
  */
-export function serializeSpacePhones(phones: ParsedWhatsAppPhone[]): string {
+export function serializeSpacePhones(
+  phones: Array<Pick<ParsedWhatsAppPhone, "display">>
+): string {
   const joined: string[] = [];
   let length = 0;
 
@@ -202,25 +348,48 @@ export function serializeSpacePhones(phones: ParsedWhatsAppPhone[]): string {
 }
 
 /**
- * Returns a clean formatted summary of all saved numbers on a space.
+ * Formats contacts cleanly for display in Spaces Directory.
  */
-export function formatSpacePhonesSummary(rawPhone?: string | null): string {
-  const parsed = parseWhatsAppPhones(rawPhone);
-  if (parsed.length === 0) return rawPhone?.trim() ?? "";
-  return parsed.map((p) => p.display).join(", ");
+export function formatSpacePhonesSummary(
+  rawPhone?: string | null,
+  whatsappContacts?: WhatsAppContact[] | null
+): string {
+  const resolved = resolveSpaceWhatsAppContacts({
+    phone: rawPhone,
+    whatsappContacts,
+  });
+  if (resolved.length === 0) return rawPhone?.trim() ?? "";
+  if (whatsappContacts && whatsappContacts.length > 0) {
+    return resolved.map((c) => `${c.name} (${c.display})`).join(", ");
+  }
+  return resolved.map((c) => c.display).join(", ");
+}
+
+export function buildWhatsAppContactLinks(
+  options:
+    | {
+        name?: string | null;
+        phone?: string | null;
+        whatsappContacts?: WhatsAppContact[] | null;
+      }
+    | undefined
+    | null,
+  message: string
+): WhatsAppRecipient[] {
+  const resolved = resolveSpaceWhatsAppContacts(options ?? undefined);
+  if (resolved.length === 0) return [];
+  const encodedMessage = encodeURIComponent(message);
+  return resolved.map((entry) => ({
+    ...entry,
+    href: `https://wa.me/${entry.digits}?text=${encodedMessage}`,
+  }));
 }
 
 export function buildWhatsAppDeepLinks(
   rawPhone: string | undefined | null,
   message: string
 ): WhatsAppRecipient[] {
-  const parsed = parseWhatsAppPhones(rawPhone);
-  if (parsed.length === 0) return [];
-  const encodedMessage = encodeURIComponent(message);
-  return parsed.map((entry) => ({
-    ...entry,
-    href: `https://wa.me/${entry.digits}?text=${encodedMessage}`,
-  }));
+  return buildWhatsAppContactLinks({ phone: rawPhone }, message);
 }
 
 export function buildWhatsAppDeepLink(

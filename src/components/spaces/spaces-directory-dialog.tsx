@@ -168,8 +168,8 @@ export function SpacesDirectoryDialog({
                         <div className="font-medium">{space.businessName}</div>
                         <div className="text-xs text-muted-foreground">
                           {space.name}
-                          {space.phone
-                            ? ` • ${formatSpacePhonesSummary(space.phone)}`
+                          {space.phone || (space.whatsappContacts && space.whatsappContacts.length > 0)
+                            ? ` • ${formatSpacePhonesSummary(space.phone, space.whatsappContacts)}`
                             : ""}
                         </div>
                       </TableCell>

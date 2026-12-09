@@ -187,6 +187,7 @@ describe("tenant payment summary engine", () => {
           businessName: "Design Studio",
           name: "Sanjeev",
           phone: "9876543210",
+          whatsappContacts: [{ name: "Sanjeev", phone: "+91 98765 43210" }],
           monthlyRent: 20000,
           startDate: "",
           endDate: "",
@@ -208,5 +209,8 @@ describe("tenant payment summary engine", () => {
 
     expect(summaries).toHaveLength(1);
     expect(summaries[0].phone).toBe("9876543210");
+    expect(summaries[0].whatsappContacts).toEqual([
+      { name: "Sanjeev", phone: "+91 98765 43210" },
+    ]);
   });
 });

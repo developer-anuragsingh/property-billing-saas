@@ -3,6 +3,7 @@ import {
   buildMonthCsvContent,
   buildTenantUtilityReminder,
   buildUpiPaymentUri,
+  buildWhatsAppContactLinks,
   buildWhatsAppDeepLink,
   buildWhatsAppDeepLinks,
   formatPaymentAuditLabel,
@@ -11,8 +12,10 @@ import {
   isValidUpiId,
   normalizeWhatsAppPhone,
   parseWhatsAppPhones,
+  resolveSpaceWhatsAppContacts,
   serializeSpacePhones,
   toTenantPdfInvoiceData,
+  validateWhatsAppPhone,
 } from "../export-utils";
 import type { Invoice } from "@/types/billing";
 
@@ -137,6 +140,42 @@ describe("export-utils", () => {
       "9876500007",
     ].join(", ");
     expect(parseWhatsAppPhones(sevenNumbers)).toHaveLength(6);
+  });
+
+  it("enforces strict mobile number validation and resolves named WhatsApp contacts", () => {
+    expect(validateWhatsAppPhone("9876543210").valid).toBe(true);
+    expect(validateWhatsAppPhone("+91 98765 43210").valid).toBe(true);
+    expect(validateWhatsAppPhone("1234567890").valid).toBe(false);
+    expect(validateWhatsAppPhone("5123456789").valid).toBe(false);
+    expect(validateWhatsAppPhone("9999999999").valid).toBe(false);
+    expect(validateWhatsAppPhone("98765abcde").valid).toBe(false);
+    expect(validateWhatsAppPhone("98765").valid).toBe(false);
+
+    const contacts = [
+      { name: "Rajesh Verma", phone: "9876543210" },
+      { name: "Amit (Accountant)", phone: "9811122233" },
+    ];
+    const resolved = resolveSpaceWhatsAppContacts({
+      name: "Fallback",
+      phone: "9876543210",
+      whatsappContacts: contacts,
+    });
+    expect(resolved).toEqual([
+      { name: "Rajesh Verma", digits: "919876543210", display: "+91 98765 43210" },
+      { name: "Amit (Accountant)", digits: "919811122233", display: "+91 98111 22233" },
+    ]);
+
+    expect(formatSpacePhonesSummary("9876543210", contacts)).toBe(
+      "Rajesh Verma (+91 98765 43210), Amit (Accountant) (+91 98111 22233)"
+    );
+
+    const links = buildWhatsAppContactLinks(
+      { whatsappContacts: contacts },
+      "Due: ₹6,500"
+    );
+    expect(links).toHaveLength(2);
+    expect(links[0].name).toBe("Rajesh Verma");
+    expect(links[1].name).toBe("Amit (Accountant)");
   });
 
   it("formats payment audit labels, tooltips, and includes audit columns in CSV", () => {

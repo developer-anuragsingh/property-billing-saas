@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { Loader2, Plus, Store, X } from "lucide-react";
+import { Loader2, Plus, Store, UserRound, X } from "lucide-react";
 import { InfoHint } from "@/components/ui/tooltip";
 import {
   MAX_WHATSAPP_PHONES_PER_SPACE,
-  parseWhatsAppPhones,
+  resolveSpaceWhatsAppContacts,
   serializeSpacePhones,
-  type ParsedWhatsAppPhone,
+  validateWhatsAppPhone,
+  type ResolvedWhatsAppContact,
 } from "@/lib/export-utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,9 +47,10 @@ export function SpaceModal({
   const [shop, setShop] = useState(space?.shop ?? "");
   const [businessName, setBusinessName] = useState(space?.businessName ?? "");
   const [name, setName] = useState(space?.name ?? "");
-  const [phones, setPhones] = useState<ParsedWhatsAppPhone[]>(() =>
-    parseWhatsAppPhones(space?.phone)
+  const [contacts, setContacts] = useState<ResolvedWhatsAppContact[]>(() =>
+    resolveSpaceWhatsAppContacts(space ?? undefined)
   );
+  const [contactNameDraft, setContactNameDraft] = useState("");
   const [phoneDraft, setPhoneDraft] = useState("");
   const [phoneHint, setPhoneHint] = useState<string | null>(null);
   const [monthlyRent, setMonthlyRent] = useState(
@@ -63,54 +65,74 @@ export function SpaceModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function commitPhoneDraft(rawText: string): ParsedWhatsAppPhone[] | null {
-    const trimmed = rawText.trim();
-    if (!trimmed) {
+  function commitContactDraft(): ResolvedWhatsAppContact[] | null {
+    const rawPhone = phoneDraft.trim();
+    const rawPerson = contactNameDraft.trim();
+
+    if (!rawPhone && !rawPerson) {
       setPhoneHint(null);
-      return phones;
+      return contacts;
     }
 
-    const parsedDraft = parseWhatsAppPhones(trimmed);
-    if (parsedDraft.length === 0) {
-      setPhoneHint("Enter a valid 10-digit Indian or international number.");
+    if (!rawPhone && rawPerson) {
+      setPhoneHint("Enter a mobile number for this contact or clear the contact name.");
       return null;
     }
 
-    const seen = new Set(phones.map((p) => p.digits));
-    const merged = [...phones];
-    for (const item of parsedDraft) {
-      if (!seen.has(item.digits)) {
-        if (merged.length >= MAX_WHATSAPP_PHONES_PER_SPACE) {
-          setPhoneHint(
-            `You can add up to ${MAX_WHATSAPP_PHONES_PER_SPACE} WhatsApp numbers per unit.`
-          );
-          return null;
-        }
-        seen.add(item.digits);
-        merged.push(item);
-      }
+    if (contacts.length >= MAX_WHATSAPP_PHONES_PER_SPACE) {
+      setPhoneHint(
+        `You can add up to ${MAX_WHATSAPP_PHONES_PER_SPACE} WhatsApp contacts per unit.`
+      );
+      return null;
     }
 
-    setPhones(merged);
+    const validation = validateWhatsAppPhone(rawPhone);
+    if (!validation.valid || !validation.digits || !validation.display) {
+      setPhoneHint(validation.error ?? "Enter a valid mobile number.");
+      return null;
+    }
+
+    if (contacts.some((c) => c.digits === validation.digits)) {
+      setPhoneHint("This mobile number is already added.");
+      return null;
+    }
+
+    const resolvedPersonName =
+      rawPerson ||
+      (contacts.length === 0 ? name.trim() : "");
+
+    if (!resolvedPersonName) {
+      setPhoneHint("Enter the contact person name for this mobile number.");
+      return null;
+    }
+
+    const next = [
+      ...contacts,
+      {
+        name: resolvedPersonName.slice(0, 80),
+        digits: validation.digits,
+        display: validation.display,
+      },
+    ];
+
+    setContacts(next);
+    setContactNameDraft("");
     setPhoneDraft("");
     setPhoneHint(null);
-    return merged;
+    return next;
   }
 
-  function handlePhoneKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" || e.key === ",") {
-      if (phoneDraft.trim()) {
+  function handleDraftKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") {
+      if (phoneDraft.trim() || contactNameDraft.trim()) {
         e.preventDefault();
-        commitPhoneDraft(phoneDraft);
+        commitContactDraft();
       }
-    } else if (e.key === "Backspace" && !phoneDraft && phones.length > 0) {
-      setPhones((prev) => prev.slice(0, -1));
-      setPhoneHint(null);
     }
   }
 
-  function handleRemovePhone(digits: string) {
-    setPhones((prev) => prev.filter((p) => p.digits !== digits));
+  function handleRemoveContact(digits: string) {
+    setContacts((prev) => prev.filter((c) => c.digits !== digits));
     setPhoneHint(null);
   }
 
@@ -123,8 +145,8 @@ export function SpaceModal({
       setError("Space number, business name, and contact name are required.");
       return;
     }
-    const finalPhones = commitPhoneDraft(phoneDraft);
-    if (!finalPhones) {
+    const finalContacts = commitContactDraft();
+    if (!finalContacts) {
       return;
     }
     if (!Number.isFinite(parsedRent) || parsedRent < 0) {
@@ -144,7 +166,11 @@ export function SpaceModal({
         shop: shop.trim(),
         businessName: businessName.trim(),
         name: name.trim(),
-        phone: serializeSpacePhones(finalPhones),
+        phone: serializeSpacePhones(finalContacts),
+        whatsappContacts: finalContacts.map((c) => ({
+          name: c.name,
+          phone: c.display,
+        })),
         monthlyRent: parsedRent,
         startDate,
         endDate,
@@ -235,34 +261,41 @@ export function SpaceModal({
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="space-phone" className="inline-flex items-center gap-1">
-                <span>WhatsApp Numbers (Optional)</span>
-                <InfoHint text="Add one or more tenant, partner, or accountant numbers for 1-click WhatsApp reminders (10 digits defaults to +91)." />
+                <span>WhatsApp Contacts (Optional)</span>
+                <InfoHint text="Map up to 6 contact persons and valid mobile numbers (10-digit Indian mobiles starting with 6–9 default to +91)." />
               </Label>
               <span className="text-[11px] text-muted-foreground tabular-nums">
-                {phones.length}/{MAX_WHATSAPP_PHONES_PER_SPACE}
+                {contacts.length}/{MAX_WHATSAPP_PHONES_PER_SPACE}
               </span>
             </div>
 
-            {phones.length > 0 && (
+            {contacts.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {phones.map((entry, idx) => (
+                {contacts.map((entry, idx) => (
                   <span
                     key={entry.digits}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-tone-collected-accent/35 bg-tone-collected-accent/10 px-2.5 py-1 text-xs font-medium text-foreground"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-tone-collected-accent/35 bg-card px-2.5 py-1.5 text-xs shadow-xs"
                   >
-                    <span className="font-mono text-[11px]">{entry.display}</span>
+                    <UserRound className="h-3.5 w-3.5 text-tone-collected shrink-0" />
+                    <span className="font-medium text-foreground max-w-32 truncate">
+                      {entry.name}
+                    </span>
+                    <span className="text-muted-foreground">•</span>
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {entry.display}
+                    </span>
                     {idx === 0 && (
-                      <span className="rounded bg-tone-collected-accent/20 px-1 py-0.2 text-[9px] font-semibold uppercase tracking-wide text-tone-collected">
+                      <span className="rounded bg-tone-collected-accent/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-tone-collected">
                         Primary
                       </span>
                     )}
                     <button
                       type="button"
-                      onClick={() => handleRemovePhone(entry.digits)}
-                      aria-label={`Remove ${entry.display}`}
+                      onClick={() => handleRemoveContact(entry.digits)}
+                      aria-label={`Remove ${entry.name} (${entry.display})`}
                       className="inline-flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
                     >
                       <X className="h-3 w-3" />
@@ -272,23 +305,36 @@ export function SpaceModal({
               </div>
             )}
 
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+              <Input
+                id="space-contact-person"
+                type="text"
+                maxLength={80}
+                disabled={contacts.length >= MAX_WHATSAPP_PHONES_PER_SPACE}
+                placeholder={
+                  contacts.length === 0
+                    ? "Contact name (default: tenant)"
+                    : "Person name (e.g., Partner)"
+                }
+                value={contactNameDraft}
+                onChange={(e) => {
+                  setContactNameDraft(e.target.value);
+                  if (phoneHint) setPhoneHint(null);
+                }}
+                onKeyDown={handleDraftKeyDown}
+              />
               <Input
                 id="space-phone"
                 type="tel"
-                maxLength={120}
-                disabled={phones.length >= MAX_WHATSAPP_PHONES_PER_SPACE}
-                placeholder={
-                  phones.length === 0
-                    ? "e.g., 98765 43210 (press Enter to add more)"
-                    : "Add another number (partner / accountant)…"
-                }
+                maxLength={24}
+                disabled={contacts.length >= MAX_WHATSAPP_PHONES_PER_SPACE}
+                placeholder="Mobile no. (e.g., 98765 43210)"
                 value={phoneDraft}
                 onChange={(e) => {
                   setPhoneDraft(e.target.value);
                   if (phoneHint) setPhoneHint(null);
                 }}
-                onKeyDown={handlePhoneKeyDown}
+                onKeyDown={handleDraftKeyDown}
               />
               <Button
                 type="button"
@@ -297,9 +343,9 @@ export function SpaceModal({
                 className="shrink-0 h-9"
                 disabled={
                   !phoneDraft.trim() ||
-                  phones.length >= MAX_WHATSAPP_PHONES_PER_SPACE
+                  contacts.length >= MAX_WHATSAPP_PHONES_PER_SPACE
                 }
-                onClick={() => commitPhoneDraft(phoneDraft)}
+                onClick={commitContactDraft}
               >
                 <Plus className="h-3.5 w-3.5 mr-1" />
                 Add
@@ -307,7 +353,7 @@ export function SpaceModal({
             </div>
 
             {phoneHint && (
-              <p className="text-[11px] text-destructive">{phoneHint}</p>
+              <p className="text-[11px] font-medium text-destructive">{phoneHint}</p>
             )}
           </div>
 

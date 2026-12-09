@@ -6,7 +6,13 @@ import {
   getInvoiceExpectedTotal,
 } from "@/lib/billing-math";
 import { escapeCsvCell, triggerCsvDownload } from "@/lib/export-utils";
-import type { Invoice, PaymentStatus, Space, SpaceStatus } from "@/types/billing";
+import type {
+  Invoice,
+  PaymentStatus,
+  Space,
+  SpaceStatus,
+  WhatsAppContact,
+} from "@/types/billing";
 
 export type SummaryTimeRange = "3m" | "6m" | "1y" | "2y" | "5y" | "all";
 
@@ -52,6 +58,7 @@ export interface TenantPaymentSummary {
   businessName: string;
   tenantName: string;
   phone?: string;
+  whatsappContacts?: WhatsAppContact[];
   spaceStatus: SpaceStatus | "Unknown";
   monthsCount: number;
   latestMonth: string;
@@ -198,6 +205,7 @@ export function buildTenantPaymentSummaries(options: {
       businessName: latest.businessName,
       tenantName: latest.tenantName,
       phone: space?.phone,
+      whatsappContacts: space?.whatsappContacts,
       spaceStatus: space?.status ?? "Unknown",
       monthsCount: sorted.length,
       latestMonth: latest.billingMonth,
