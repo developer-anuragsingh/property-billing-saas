@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Loader2,
   LogOut,
+  Menu,
   Moon,
   Palette,
   Pencil,
@@ -21,6 +22,7 @@ import {
   Sun,
   Upload,
   Users,
+  X,
 } from "lucide-react";
 import { AdminApprovalsDialog } from "@/components/auth/admin-approvals-dialog";
 import { ApprovalGateScreen } from "@/components/auth/approval-gate-screen";
@@ -31,6 +33,7 @@ import { GenerateBillDialog } from "@/components/billing/generate-bill-dialog";
 import { CommandPalette } from "@/components/command/command-palette";
 import { CollectionTrendChart } from "@/components/ledger/collection-trend-chart";
 import { DashboardSummaryCards } from "@/components/ledger/dashboard-summary-cards";
+import { LeaseAlertsBanner } from "@/components/ledger/lease-alerts-banner";
 import { MonthlyAccordionLedger } from "@/components/ledger/monthly-accordion-ledger";
 import { TenantPaymentSummaryView } from "@/components/ledger/tenant-payment-summary";
 import { ImportV20Dialog } from "@/components/spaces/import-v20-dialog";
@@ -140,6 +143,7 @@ function DashboardWorkspace() {
   const [themeStudioOpen, setThemeStudioOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accessRequests, setAccessRequests] = useState<AccessRequest[]>([]);
 
   const isAccessGranted = access.isAdmin || access.status === "approved";
@@ -159,6 +163,15 @@ function DashboardWorkspace() {
       router.replace("/login");
     }
   }, [authLoading, user, router]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setMobileNavOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileNavOpen]);
 
   useEffect(() => {
     if (!user || !configured || access.loading || !isAccessGranted) return;
@@ -488,24 +501,44 @@ function DashboardWorkspace() {
     );
   }
 
-  return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-background">
-      {/* Executive Fintech Left Sidebar (Desktop) */}
-      <aside
-        data-slot="app-sidebar"
-        className="hidden md:flex md:w-64 lg:w-[264px] md:flex-col md:justify-between border-r border-sidebar-border bg-sidebar text-sidebar-foreground p-4 shrink-0 sticky top-0 h-screen"
-      >
+  function renderSidebarContent(closeDrawer?: () => void) {
+    if (!user) return null;
+    const isMobile = Boolean(closeDrawer);
+    const wrapTip = (tip: string, node: React.ReactNode) =>
+      isMobile ? (
+        node
+      ) : (
+        <HoverTip className="w-full" side="right" text={tip}>
+          {node}
+        </HoverTip>
+      );
+
+    return (
+      <>
         <div className="space-y-5">
-          <div className="flex items-center gap-2.5 px-1">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground shadow-sm">
-              <Building2 className="h-5 w-5" />
+          <div className="flex items-center justify-between gap-2.5 px-1">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground shadow-sm">
+                <Building2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h1 className="text-sm font-bold leading-tight tracking-tight">
+                  PropBill SaaS
+                </h1>
+                <p className="text-[11px] text-muted-foreground">Commercial Hub</p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-sm font-bold leading-tight tracking-tight">
-                PropBill SaaS
-              </h1>
-              <p className="text-[11px] text-muted-foreground">Commercial Hub</p>
-            </div>
+            {closeDrawer && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Close navigation menu"
+                onClick={closeDrawer}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            )}
           </div>
 
           {activeProperties.length > 0 && (
@@ -519,6 +552,7 @@ function DashboardWorkspace() {
                     <button
                       type="button"
                       onClick={() => {
+                        closeDrawer?.();
                         setEditingProperty(activeProperty);
                         setPropertyModalOpen(true);
                       }}
@@ -532,7 +566,10 @@ function DashboardWorkspace() {
               <Select
                 value={effectiveSelectedPropertyId}
                 onValueChange={(v) => {
-                  if (v) selectProperty(v);
+                  if (v) {
+                    selectProperty(v);
+                    closeDrawer?.();
+                  }
                 }}
               >
                 <SelectTrigger className="w-full bg-background/80">
@@ -564,10 +601,14 @@ function DashboardWorkspace() {
               <div className="px-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/75">
                 Billing &amp; Views
               </div>
-              <HoverTip className="w-full" side="right" text="Monthly billing cycles, collection trend chart, and invoice toggles">
+              {wrapTip(
+                "Monthly billing cycles, collection trend chart, and invoice toggles",
                 <button
                   type="button"
-                  onClick={() => setActiveView("ledger")}
+                  onClick={() => {
+                    setActiveView("ledger");
+                    closeDrawer?.();
+                  }}
                   className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
                     activeView === "ledger"
                       ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold"
@@ -582,13 +623,17 @@ function DashboardWorkspace() {
                     {groupedMonths.length}
                   </Badge>
                 </button>
-              </HoverTip>
+              )}
 
-              {activeProperties.length > 0 && (
-                <HoverTip className="w-full" side="right" text="Track tenant rent, electricity, and maintenance payments across timeframes">
+              {activeProperties.length > 0 &&
+                wrapTip(
+                  "Track tenant rent, electricity, and maintenance payments across timeframes",
                   <button
                     type="button"
-                    onClick={() => setActiveView("summary")}
+                    onClick={() => {
+                      setActiveView("summary");
+                      closeDrawer?.();
+                    }}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
                       activeView === "summary"
                         ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold"
@@ -603,8 +648,7 @@ function DashboardWorkspace() {
                       {activeSpaces.length}
                     </Badge>
                   </button>
-                </HoverTip>
-              )}
+                )}
             </div>
 
             {/* Category 2: Properties & Units */}
@@ -612,11 +656,15 @@ function DashboardWorkspace() {
               <div className="px-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/75">
                 Properties &amp; Units
               </div>
-              {activeProperty && (
-                <HoverTip className="w-full" side="right" text="Manage shops, offices, monthly rents, and starting meter readings">
+              {activeProperty &&
+                wrapTip(
+                  "Manage shops, offices, monthly rents, and starting meter readings",
                   <button
                     type="button"
-                    onClick={() => setSpacesDialogOpen(true)}
+                    onClick={() => {
+                      closeDrawer?.();
+                      setSpacesDialogOpen(true);
+                    }}
                     className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2">
@@ -627,13 +675,14 @@ function DashboardWorkspace() {
                       {activeSpaces.length}
                     </Badge>
                   </button>
-                </HoverTip>
-              )}
+                )}
 
-              <HoverTip className="w-full" side="right" text="Create a new commercial complex or building ledger">
+              {wrapTip(
+                "Create a new commercial complex or building ledger",
                 <button
                   type="button"
                   onClick={() => {
+                    closeDrawer?.();
                     setEditingProperty(null);
                     setPropertyModalOpen(true);
                   }}
@@ -642,13 +691,17 @@ function DashboardWorkspace() {
                   <Plus className="h-4 w-4 shrink-0" />
                   New Property
                 </button>
-              </HoverTip>
+              )}
 
-              {properties.length > 0 && (
-                <HoverTip className="w-full" side="right" text="Activate, archive, or edit all properties in one list">
+              {properties.length > 0 &&
+                wrapTip(
+                  "Activate, archive, or edit all properties in one list",
                   <button
                     type="button"
-                    onClick={() => setManagePropertiesOpen(true)}
+                    onClick={() => {
+                      closeDrawer?.();
+                      setManagePropertiesOpen(true);
+                    }}
                     className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2">
@@ -659,8 +712,7 @@ function DashboardWorkspace() {
                       {activeProperties.length}/{properties.length}
                     </Badge>
                   </button>
-                </HoverTip>
-              )}
+                )}
             </div>
 
             {/* Category 3: Workspace & Admin */}
@@ -668,22 +720,30 @@ function DashboardWorkspace() {
               <div className="px-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/75">
                 Workspace &amp; Admin
               </div>
-              <HoverTip className="w-full" side="right" text="Import units and past invoices from an older V20 JSON backup">
+              {wrapTip(
+                "Import units and past invoices from an older V20 JSON backup",
                 <button
                   type="button"
-                  onClick={() => setImportV20Open(true)}
+                  onClick={() => {
+                    closeDrawer?.();
+                    setImportV20Open(true);
+                  }}
                   className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
                 >
                   <Upload className="h-4 w-4 shrink-0" />
                   Import V20 Data
                 </button>
-              </HoverTip>
+              )}
 
-              {access.isAdmin && (
-                <HoverTip className="w-full" side="right" text="Approve or decline users waiting for dashboard access">
+              {access.isAdmin &&
+                wrapTip(
+                  "Approve or decline users waiting for dashboard access",
                   <button
                     type="button"
-                    onClick={() => setApprovalsOpen(true)}
+                    onClick={() => {
+                      closeDrawer?.();
+                      setApprovalsOpen(true);
+                    }}
                     className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2">
@@ -696,8 +756,7 @@ function DashboardWorkspace() {
                       </Badge>
                     )}
                   </button>
-                </HoverTip>
-              )}
+                )}
             </div>
           </nav>
         </div>
@@ -708,7 +767,10 @@ function DashboardWorkspace() {
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => setThemeStudioOpen(true)}
+                onClick={() => {
+                  closeDrawer?.();
+                  setThemeStudioOpen(true);
+                }}
                 className="flex items-center gap-2 text-left min-w-0 cursor-pointer group"
               >
                 <Palette className="h-4 w-4 text-primary shrink-0" />
@@ -765,7 +827,10 @@ function DashboardWorkspace() {
               variant="outline"
               size="sm"
               className="w-full h-7 text-[11px]"
-              onClick={() => setThemeStudioOpen(true)}
+              onClick={() => {
+                closeDrawer?.();
+                setThemeStudioOpen(true);
+              }}
             >
               Open Theme Studio
             </Button>
@@ -799,7 +864,44 @@ function DashboardWorkspace() {
             </HoverTip>
           </div>
         </div>
+      </>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col md:flex-row bg-background">
+      {/* Executive Fintech Left Sidebar (Desktop) */}
+      <aside
+        data-slot="app-sidebar"
+        className="hidden md:flex md:w-64 lg:w-[264px] md:flex-col md:justify-between border-r border-sidebar-border bg-sidebar text-sidebar-foreground p-4 shrink-0 sticky top-0 h-screen"
+      >
+        {renderSidebarContent()}
       </aside>
+
+      {/* Mobile Slide-Over Navigation Drawer (< md) */}
+      <AnimatePresence>
+        {mobileNavOpen && (
+          <div className="fixed inset-0 z-50 md:hidden flex">
+            <m.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22 }}
+              onClick={() => setMobileNavOpen(false)}
+              className="fixed inset-0 bg-background/60 dark:bg-black/60 backdrop-blur-xs"
+            />
+            <m.aside
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%" }}
+              transition={{ duration: 0.32, ease: SILK_EASE }}
+              className="relative z-10 flex w-72 max-w-[85vw] h-full flex-col justify-between border-r border-sidebar-border bg-sidebar text-sidebar-foreground p-4 overflow-y-auto shadow-2xl"
+            >
+              {renderSidebarContent(() => setMobileNavOpen(false))}
+            </m.aside>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
@@ -809,19 +911,29 @@ function DashboardWorkspace() {
           className="sticky top-0 z-20 border-b border-border/70 bg-background/80 backdrop-blur-md"
         >
           <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 py-3">
-            <div className="flex items-center gap-3">
-              <div className="flex md:hidden h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Building2 className="h-4 w-4" />
-              </div>
-              <div>
-                <h2 className="text-base sm:text-lg font-bold tracking-tight">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Open workspace navigation"
+                onClick={() => setMobileNavOpen(true)}
+                className="relative md:hidden shrink-0"
+              >
+                <Menu className="h-4 w-4" />
+                {pendingApprovalsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-background" />
+                )}
+              </Button>
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-bold tracking-tight truncate">
                   {activeView === "summary"
                     ? "Tenant Payment Summary"
                     : activeProperty
                       ? activeProperty.name
                       : "PropBill SaaS"}
                 </h2>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-muted-foreground truncate">
                   {activeView === "summary"
                     ? "Rent, electricity & maintenance tracking across timeframes"
                     : activeProperty
@@ -840,7 +952,7 @@ function DashboardWorkspace() {
                       if (v) selectProperty(v);
                     }}
                   >
-                    <SelectTrigger className="min-w-[130px] max-w-[175px] bg-background">
+                    <SelectTrigger className="min-w-[124px] max-w-[165px] bg-background">
                       <SelectValue placeholder="Property">
                         {activeProperty ? activeProperty.name : "Property"}
                       </SelectValue>
@@ -913,133 +1025,20 @@ function DashboardWorkspace() {
                 </button>
               </HoverTip>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="md:hidden"
-                title="Theme Studio"
-                onClick={() => setThemeStudioOpen(true)}
-              >
-                <Palette className="h-4 w-4 text-primary" />
-              </Button>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="md:hidden"
-                title={
-                  resolvedColorScheme === "dark"
-                    ? "Switch to Light Mode"
-                    : "Switch to Dark Mode"
-                }
-                onClick={toggleColorScheme}
-              >
-                {resolvedColorScheme === "dark" ? (
-                  <Sun className="h-4 w-4 text-amber-400" />
-                ) : (
-                  <Moon className="h-4 w-4 text-primary" />
-                )}
-              </Button>
-
-              {activeProperties.length > 0 && (
-                <Button
-                  type="button"
-                  variant={activeView === "summary" ? "secondary" : "outline"}
-                  size="icon"
-                  className="md:hidden"
-                  title={
-                    activeView === "summary"
-                      ? "Switch to Monthly Ledger"
-                      : "Open Tenant Payment Summary"
-                  }
-                  onClick={() =>
-                    setActiveView((prev) =>
-                      prev === "summary" ? "ledger" : "summary"
-                    )
-                  }
-                >
-                  {activeView === "summary" ? (
-                    <LayoutDashboard className="h-4 w-4" />
-                  ) : (
-                    <Users className="h-4 w-4" />
-                  )}
-                </Button>
-              )}
-
-              {properties.length > 0 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="md:hidden"
-                  title="Manage Properties"
-                  onClick={() => setManagePropertiesOpen(true)}
-                >
-                  <SlidersHorizontal className="h-4 w-4" />
-                </Button>
-              )}
-
               {activeProperty && (
-                <>
-                  {/* Spaces visible in header on mobile only (desktop uses Sidebar) */}
+                <HoverTip text="Calculate and create monthly rent, electricity, and maintenance invoices">
                   <Button
                     type="button"
-                    variant="outline"
                     size="sm"
-                    className="md:hidden"
-                    onClick={() => setSpacesDialogOpen(true)}
+                    className="cta-sheen"
+                    onClick={() => setBillDialogOpen(true)}
                   >
-                    <Settings className="mr-1.5 h-4 w-4" />
-                    Spaces
-                    <Badge variant="secondary" className="ml-1.5 tabular-nums">
-                      {activeSpaces.length}
-                    </Badge>
+                    <Receipt className="mr-1.5 h-4 w-4" />
+                    <span className="hidden sm:inline">Generate Monthly Bill</span>
+                    <span className="sm:hidden">New Bill</span>
                   </Button>
-
-                  <HoverTip text="Calculate and create monthly rent, electricity, and maintenance invoices">
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="cta-sheen"
-                      onClick={() => setBillDialogOpen(true)}
-                    >
-                      <Receipt className="mr-1.5 h-4 w-4" />
-                      Generate Monthly Bill
-                    </Button>
-                  </HoverTip>
-                </>
+                </HoverTip>
               )}
-
-              {access.isAdmin && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="md:hidden"
-                  title="Access Approvals"
-                  onClick={() => setApprovalsOpen(true)}
-                >
-                  <ShieldCheck className="h-4 w-4 text-primary" />
-                  {pendingApprovalsCount > 0 && (
-                    <Badge variant="default" className="ml-1 tabular-nums">
-                      {pendingApprovalsCount}
-                    </Badge>
-                  )}
-                </Button>
-              )}
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="md:hidden"
-                title="Sign out"
-                onClick={() => signOut()}
-              >
-                <LogOut className="h-4 w-4" />
-              </Button>
             </div>
           </div>
         </header>
@@ -1147,6 +1146,12 @@ function DashboardWorkspace() {
                   transition={{ duration: 0.24, ease: SILK_EASE }}
                   className="space-y-6"
                 >
+                  <LeaseAlertsBanner
+                    propertyName={activeProperty.name}
+                    spaces={visibleSpaces}
+                    onOpenSpacesDirectory={() => setSpacesDialogOpen(true)}
+                  />
+
                   <DashboardSummaryCards
                     latestMonth={latestGroup?.billingMonth ?? null}
                     latestInvoices={latestGroup?.invoices ?? []}
