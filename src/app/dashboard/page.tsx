@@ -398,10 +398,12 @@ function DashboardWorkspace() {
   async function handleDeleteProperty(propertyId: string) {
     setDbError(null);
     await deleteProperty(propertyId);
-    if (typeof window !== "undefined" && storageKey) {
-      window.localStorage.removeItem(storageKey);
+    if (effectiveSelectedPropertyId === propertyId) {
+      if (typeof window !== "undefined" && storageKey) {
+        window.localStorage.removeItem(storageKey);
+      }
+      setSelectedPropertyId("");
     }
-    setSelectedPropertyId("");
     toast("Empty property deleted.");
   }
 
@@ -1209,6 +1211,12 @@ function DashboardWorkspace() {
           setEditingProperty(null);
           setPropertyModalOpen(true);
         }}
+        canDeleteProperty={(p) =>
+          p.id === effectiveSelectedPropertyId &&
+          visibleSpaces.length === 0 &&
+          visibleInvoices.length === 0
+        }
+        onDeleteProperty={handleDeleteProperty}
       />
 
       {activeProperty && (

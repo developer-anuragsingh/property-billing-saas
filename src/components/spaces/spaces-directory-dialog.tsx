@@ -229,6 +229,13 @@ export function SpacesDirectoryDialog({
           onOpenChange={setModalOpen}
           space={editingSpace}
           onSave={handleSaveSpace}
+          onDelete={
+            editingSpace
+              ? async (spaceId) => {
+                  await onUpdateSpace(spaceId, { status: "Deleted" });
+                }
+              : undefined
+          }
         />
       )}
 

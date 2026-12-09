@@ -1,7 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Building2, Loader2, Pencil, Plus, SlidersHorizontal } from "lucide-react";
+import {
+  AlertTriangle,
+  Building2,
+  Loader2,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 import { HoverTip, InfoHint } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +17,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -35,6 +44,8 @@ interface ManagePropertiesDialogProps {
   onToggleStatus: (property: Property, nextStatus: PropertyStatus) => Promise<void>;
   onEditProperty: (property: Property) => void;
   onNewProperty: () => void;
+  canDeleteProperty?: (property: Property) => boolean;
+  onDeleteProperty?: (propertyId: string) => Promise<void>;
 }
 
 export function ManagePropertiesDialog({
@@ -46,9 +57,17 @@ export function ManagePropertiesDialog({
   onToggleStatus,
   onEditProperty,
   onNewProperty,
+  canDeleteProperty,
+  onDeleteProperty,
 }: ManagePropertiesDialogProps) {
   const [filter, setFilter] = useState<"all" | "active" | "inactive">("all");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingToggle, setPendingToggle] = useState<{
+    property: Property;
+    nextStatus: PropertyStatus;
+  } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Property | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const counts = useMemo(() => {
@@ -67,11 +86,13 @@ export function ManagePropertiesDialog({
     return properties;
   }, [properties, filter]);
 
-  async function handleToggle(property: Property, checked: boolean) {
+  async function confirmToggleStatus() {
+    if (!pendingToggle) return;
     setError(null);
-    setBusyId(property.id);
+    setBusyId(pendingToggle.property.id);
     try {
-      await onToggleStatus(property, checked ? "Active" : "Inactive");
+      await onToggleStatus(pendingToggle.property, pendingToggle.nextStatus);
+      setPendingToggle(null);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to update property status."
@@ -81,8 +102,25 @@ export function ManagePropertiesDialog({
     }
   }
 
+  async function confirmDelete() {
+    if (!deleteTarget || !onDeleteProperty) return;
+    setError(null);
+    setDeleting(true);
+    try {
+      await onDeleteProperty(deleteTarget.id);
+      setDeleteTarget(null);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to delete property."
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl max-h-[88vh] overflow-y-auto">
         <DialogHeader className="border-b border-border/60 pb-3">
           <div className="flex flex-wrap items-start justify-between gap-3 pr-8">
@@ -208,7 +246,10 @@ export function ManagePropertiesDialog({
                             <PillSwitch
                               checked={active}
                               onCheckedChange={(checked) =>
-                                void handleToggle(property, checked)
+                                setPendingToggle({
+                                  property,
+                                  nextStatus: checked ? "Active" : "Inactive",
+                                })
                               }
                               label={active ? "Active" : "Inactive"}
                               ariaLabel={`Toggle ${property.name} active state`}
@@ -234,11 +275,12 @@ export function ManagePropertiesDialog({
                               </Button>
                             </HoverTip>
                           )}
-                          <HoverTip text="Edit property name, address, or delete if empty">
+                          <HoverTip text="Edit property name, address, UPI QR, or settings">
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon"
+                              aria-label={`Edit ${property.name}`}
                               onClick={() => {
                                 onOpenChange(false);
                                 onEditProperty(property);
@@ -247,6 +289,26 @@ export function ManagePropertiesDialog({
                               <Pencil className="h-4 w-4" />
                             </Button>
                           </HoverTip>
+                          {onDeleteProperty && (
+                            <HoverTip
+                              text={
+                                canDeleteProperty?.(property)
+                                  ? "Permanently delete this empty property"
+                                  : "Open property with 0 spaces and 0 invoices to delete"
+                              }
+                            >
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Delete ${property.name}`}
+                                disabled={!canDeleteProperty?.(property) || deleting}
+                                onClick={() => setDeleteTarget(property)}
+                              >
+                                <Trash2 className="h-4 w-4 text-destructive" />
+                              </Button>
+                            </HoverTip>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -258,5 +320,98 @@ export function ManagePropertiesDialog({
         )}
       </DialogContent>
     </Dialog>
+
+      <Dialog
+        open={Boolean(pendingToggle)}
+        onOpenChange={(next) => {
+          if (!next && !busyId) setPendingToggle(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader className="border-b border-border/60 pb-3">
+            <div className="flex items-start gap-3 pr-6">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-tone-outstanding-accent/15 text-tone-outstanding ring-1 ring-tone-outstanding-accent/30">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle>
+                  {pendingToggle?.nextStatus === "Inactive"
+                    ? `Deactivate "${pendingToggle.property.name}"?`
+                    : `Activate "${pendingToggle?.property.name}"?`}
+                </DialogTitle>
+                <DialogDescription className="mt-1">
+                  {pendingToggle?.nextStatus === "Inactive"
+                    ? "This property will be hidden from the workspace dropdown while all spaces and past invoices remain safely archived."
+                    : "This property will become visible in the active workspace property dropdown again."}
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={Boolean(busyId)}
+              onClick={() => setPendingToggle(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={Boolean(busyId)}
+              onClick={() => void confirmToggleStatus()}
+            >
+              {Boolean(busyId) && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
+              Confirm Status Change
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(next) => {
+          if (!next && !deleting) setDeleteTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader className="border-b border-border/60 pb-3">
+            <div className="flex items-start gap-3 pr-6">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive ring-1 ring-destructive/20">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle>Delete &ldquo;{deleteTarget?.name}&rdquo;?</DialogTitle>
+                <DialogDescription className="mt-1">
+                  This empty property (0 spaces and 0 invoices) will be
+                  permanently deleted. This action cannot be undone.
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleting}
+              onClick={() => setDeleteTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleting}
+              onClick={() => void confirmDelete()}
+            >
+              {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Confirm Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

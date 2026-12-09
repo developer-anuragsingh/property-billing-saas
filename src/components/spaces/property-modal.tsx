@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Building2, Loader2, Trash2 } from "lucide-react";
+import { AlertTriangle, Building2, Loader2, Trash2 } from "lucide-react";
 import { InfoHint } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PillSwitch } from "@/components/ui/pill-switch";
-import { STANDARD_MAINTENANCE_FEE } from "@/lib/billing-math";
+import { STANDARD_MAINTENANCE_FEE, formatINR } from "@/lib/billing-math";
 import { isValidUpiId } from "@/lib/export-utils";
 import type { Property, PropertyStatus } from "@/types/billing";
 
@@ -58,7 +58,39 @@ export function PropertyModal({
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [pendingSave, setPendingSave] = useState<{
+    payload: {
+      name: string;
+      address: string;
+      status: PropertyStatus;
+      maintenanceFee: number;
+      upiId: string;
+      upiPayeeName: string;
+    };
+    changes: string[];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  async function executeSave(payload: {
+    name: string;
+    address: string;
+    status: PropertyStatus;
+    maintenanceFee: number;
+    upiId: string;
+    upiPayeeName: string;
+  }) {
+    setError(null);
+    setSaving(true);
+    try {
+      await onSave(payload);
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save property.");
+      setPendingSave(null);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -76,23 +108,58 @@ export function PropertyModal({
       setError("Enter a valid UPI ID (e.g., name@okaxis or 9876543210@ybl).");
       return;
     }
-    setError(null);
-    setSaving(true);
-    try {
-      await onSave({
-        name: name.trim(),
-        address: address.trim(),
-        status,
-        maintenanceFee: Math.round(parsedMaint),
-        upiId: trimmedUpi,
-        upiPayeeName: upiPayeeName.trim(),
-      });
-      onOpenChange(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save property.");
-    } finally {
-      setSaving(false);
+
+    const payload = {
+      name: name.trim(),
+      address: address.trim(),
+      status,
+      maintenanceFee: Math.round(parsedMaint),
+      upiId: trimmedUpi,
+      upiPayeeName: upiPayeeName.trim(),
+    };
+
+    if (property) {
+      const changes: string[] = [];
+      if (property.name.trim() !== payload.name) {
+        changes.push(`Name: ${property.name} → ${payload.name}`);
+      }
+      if ((property.address ?? "").trim() !== payload.address) {
+        changes.push(
+          `Address: ${property.address || "—"} → ${payload.address || "—"}`
+        );
+      }
+      const prevMaint = property.maintenanceFee ?? STANDARD_MAINTENANCE_FEE;
+      if (prevMaint !== payload.maintenanceFee) {
+        changes.push(
+          `Maintenance / Space: ${formatINR(prevMaint)} → ${formatINR(payload.maintenanceFee)}`
+        );
+      }
+      if ((property.upiId ?? "").trim() !== payload.upiId) {
+        changes.push(
+          `UPI ID: ${property.upiId || "—"} → ${payload.upiId || "—"}`
+        );
+      }
+      if ((property.upiPayeeName ?? "").trim() !== payload.upiPayeeName) {
+        changes.push(
+          `UPI Payee Name: ${property.upiPayeeName || "—"} → ${payload.upiPayeeName || "—"}`
+        );
+      }
+      const prevStatus: PropertyStatus =
+        property.status === "Inactive" ? "Inactive" : "Active";
+      if (prevStatus !== payload.status) {
+        changes.push(`Visibility Status: ${prevStatus} → ${payload.status}`);
+      }
+
+      if (changes.length === 0) {
+        onOpenChange(false);
+        return;
+      }
+      setError(null);
+      setPendingSave({ payload, changes });
+      return;
     }
+
+    await executeSave(payload);
   }
 
   async function handleDelete() {
@@ -119,15 +186,57 @@ export function PropertyModal({
             </div>
             <div>
               <DialogTitle className="flex items-center gap-1.5">
-                <span>{property ? "Edit Property" : "Add New Property"}</span>
+                <span>
+                  {pendingSave
+                    ? `Confirm Changes to "${property?.name}"`
+                    : property
+                      ? "Edit Property"
+                      : "Add New Property"}
+                </span>
                 <InfoHint text="Properties keep separate spaces directories, sub-meters, and monthly ledgers." />
               </DialogTitle>
               <DialogDescription className="mt-0.5">
-                Each property maintains its own spaces directory, sub-meter readings, and monthly ledgers.
+                {pendingSave
+                  ? "Review the changes below before updating this existing property."
+                  : "Each property maintains its own spaces directory, sub-meter readings, and monthly ledgers."}
               </DialogDescription>
             </div>
           </div>
         </DialogHeader>
+        {pendingSave ? (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-tone-outstanding-accent/35 bg-tone-outstanding-accent/10 p-3.5 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-tone-outstanding">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>You are updating existing property settings:</span>
+              </div>
+              <ul className="space-y-1.5 pl-6 list-disc text-xs text-foreground">
+                {pendingSave.changes.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => setPendingSave(null)}
+              >
+                Back to Edit
+              </Button>
+              <Button
+                type="button"
+                disabled={saving}
+                onClick={() => void executeSave(pendingSave.payload)}
+              >
+                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Confirm &amp; Save
+              </Button>
+            </DialogFooter>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="property-name">Property / Building Name</Label>
@@ -293,6 +402,7 @@ export function PropertyModal({
             </Button>
           </DialogFooter>
         </form>
+        )}
       </DialogContent>
     </Dialog>
   );
