@@ -4,10 +4,14 @@ import {
   buildTenantUtilityReminder,
   buildUpiPaymentUri,
   buildWhatsAppDeepLink,
+  buildWhatsAppDeepLinks,
   formatPaymentAuditLabel,
   formatPaymentAuditTooltip,
+  formatSpacePhonesSummary,
   isValidUpiId,
   normalizeWhatsAppPhone,
+  parseWhatsAppPhones,
+  serializeSpacePhones,
   toTenantPdfInvoiceData,
 } from "../export-utils";
 import type { Invoice } from "@/types/billing";
@@ -100,6 +104,39 @@ describe("export-utils", () => {
     const link = buildWhatsAppDeepLink("9876543210", "Due: ₹6,500");
     expect(link).toContain("https://wa.me/919876543210?text=");
     expect(buildWhatsAppDeepLink("", "Due: ₹6,500")).toBeNull();
+  });
+
+  it("parses, deduplicates, formats, and caps multiple WhatsApp numbers per tenant", () => {
+    const parsed = parseWhatsAppPhones(
+      "9876543210, +91 98765-43210; 09811122233 / +1 415 555 2671"
+    );
+    expect(parsed).toEqual([
+      { digits: "919876543210", display: "+91 98765 43210" },
+      { digits: "919811122233", display: "+91 98111 22233" },
+      { digits: "14155552671", display: "+14155552671" },
+    ]);
+
+    const serialized = serializeSpacePhones(parsed);
+    expect(serialized).toBe("+91 98765 43210, +91 98111 22233, +14155552671");
+    expect(formatSpacePhonesSummary("9876543210, 9811122233")).toBe(
+      "+91 98765 43210, +91 98111 22233"
+    );
+
+    const links = buildWhatsAppDeepLinks("9876543210, 9811122233", "Due: ₹6,500");
+    expect(links).toHaveLength(2);
+    expect(links[0].href).toContain("https://wa.me/919876543210?text=");
+    expect(links[1].href).toContain("https://wa.me/919811122233?text=");
+
+    const sevenNumbers = [
+      "9876500001",
+      "9876500002",
+      "9876500003",
+      "9876500004",
+      "9876500005",
+      "9876500006",
+      "9876500007",
+    ].join(", ");
+    expect(parseWhatsAppPhones(sevenNumbers)).toHaveLength(6);
   });
 
   it("formats payment audit labels, tooltips, and includes audit columns in CSV", () => {

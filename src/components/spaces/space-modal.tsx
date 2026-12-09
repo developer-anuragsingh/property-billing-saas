@@ -1,8 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Loader2, Store } from "lucide-react";
+import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { Loader2, Plus, Store, X } from "lucide-react";
 import { InfoHint } from "@/components/ui/tooltip";
+import {
+  MAX_WHATSAPP_PHONES_PER_SPACE,
+  parseWhatsAppPhones,
+  serializeSpacePhones,
+  type ParsedWhatsAppPhone,
+} from "@/lib/export-utils";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -40,7 +46,11 @@ export function SpaceModal({
   const [shop, setShop] = useState(space?.shop ?? "");
   const [businessName, setBusinessName] = useState(space?.businessName ?? "");
   const [name, setName] = useState(space?.name ?? "");
-  const [phone, setPhone] = useState(space?.phone ?? "");
+  const [phones, setPhones] = useState<ParsedWhatsAppPhone[]>(() =>
+    parseWhatsAppPhones(space?.phone)
+  );
+  const [phoneDraft, setPhoneDraft] = useState("");
+  const [phoneHint, setPhoneHint] = useState<string | null>(null);
   const [monthlyRent, setMonthlyRent] = useState(
     space ? String(space.monthlyRent) : ""
   );
@@ -53,6 +63,57 @@ export function SpaceModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  function commitPhoneDraft(rawText: string): ParsedWhatsAppPhone[] | null {
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      setPhoneHint(null);
+      return phones;
+    }
+
+    const parsedDraft = parseWhatsAppPhones(trimmed);
+    if (parsedDraft.length === 0) {
+      setPhoneHint("Enter a valid 10-digit Indian or international number.");
+      return null;
+    }
+
+    const seen = new Set(phones.map((p) => p.digits));
+    const merged = [...phones];
+    for (const item of parsedDraft) {
+      if (!seen.has(item.digits)) {
+        if (merged.length >= MAX_WHATSAPP_PHONES_PER_SPACE) {
+          setPhoneHint(
+            `You can add up to ${MAX_WHATSAPP_PHONES_PER_SPACE} WhatsApp numbers per unit.`
+          );
+          return null;
+        }
+        seen.add(item.digits);
+        merged.push(item);
+      }
+    }
+
+    setPhones(merged);
+    setPhoneDraft("");
+    setPhoneHint(null);
+    return merged;
+  }
+
+  function handlePhoneKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter" || e.key === ",") {
+      if (phoneDraft.trim()) {
+        e.preventDefault();
+        commitPhoneDraft(phoneDraft);
+      }
+    } else if (e.key === "Backspace" && !phoneDraft && phones.length > 0) {
+      setPhones((prev) => prev.slice(0, -1));
+      setPhoneHint(null);
+    }
+  }
+
+  function handleRemovePhone(digits: string) {
+    setPhones((prev) => prev.filter((p) => p.digits !== digits));
+    setPhoneHint(null);
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const parsedRent = Number(monthlyRent);
@@ -60,6 +121,10 @@ export function SpaceModal({
 
     if (!shop.trim() || !businessName.trim() || !name.trim()) {
       setError("Space number, business name, and contact name are required.");
+      return;
+    }
+    const finalPhones = commitPhoneDraft(phoneDraft);
+    if (!finalPhones) {
       return;
     }
     if (!Number.isFinite(parsedRent) || parsedRent < 0) {
@@ -79,7 +144,7 @@ export function SpaceModal({
         shop: shop.trim(),
         businessName: businessName.trim(),
         name: name.trim(),
-        phone: phone.trim(),
+        phone: serializeSpacePhones(finalPhones),
         monthlyRent: parsedRent,
         startDate,
         endDate,
@@ -170,19 +235,80 @@ export function SpaceModal({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="space-phone" className="inline-flex items-center gap-1">
-              <span>WhatsApp / Phone (Optional)</span>
-              <InfoHint text="Used for 1-click WhatsApp bill reminders (10 digits defaults to +91)." />
-            </Label>
-            <Input
-              id="space-phone"
-              type="tel"
-              maxLength={24}
-              placeholder="e.g., +91 98765 43210"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="space-phone" className="inline-flex items-center gap-1">
+                <span>WhatsApp Numbers (Optional)</span>
+                <InfoHint text="Add one or more tenant, partner, or accountant numbers for 1-click WhatsApp reminders (10 digits defaults to +91)." />
+              </Label>
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                {phones.length}/{MAX_WHATSAPP_PHONES_PER_SPACE}
+              </span>
+            </div>
+
+            {phones.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {phones.map((entry, idx) => (
+                  <span
+                    key={entry.digits}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-tone-collected-accent/35 bg-tone-collected-accent/10 px-2.5 py-1 text-xs font-medium text-foreground"
+                  >
+                    <span className="font-mono text-[11px]">{entry.display}</span>
+                    {idx === 0 && (
+                      <span className="rounded bg-tone-collected-accent/20 px-1 py-0.2 text-[9px] font-semibold uppercase tracking-wide text-tone-collected">
+                        Primary
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePhone(entry.digits)}
+                      aria-label={`Remove ${entry.display}`}
+                      className="inline-flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2">
+              <Input
+                id="space-phone"
+                type="tel"
+                maxLength={120}
+                disabled={phones.length >= MAX_WHATSAPP_PHONES_PER_SPACE}
+                placeholder={
+                  phones.length === 0
+                    ? "e.g., 98765 43210 (press Enter to add more)"
+                    : "Add another number (partner / accountant)…"
+                }
+                value={phoneDraft}
+                onChange={(e) => {
+                  setPhoneDraft(e.target.value);
+                  if (phoneHint) setPhoneHint(null);
+                }}
+                onKeyDown={handlePhoneKeyDown}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0 h-9"
+                disabled={
+                  !phoneDraft.trim() ||
+                  phones.length >= MAX_WHATSAPP_PHONES_PER_SPACE
+                }
+                onClick={() => commitPhoneDraft(phoneDraft)}
+              >
+                <Plus className="h-3.5 w-3.5 mr-1" />
+                Add
+              </Button>
+            </div>
+
+            {phoneHint && (
+              <p className="text-[11px] text-destructive">{phoneHint}</p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

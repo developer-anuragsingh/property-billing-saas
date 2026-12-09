@@ -12,7 +12,6 @@ import {
   LayoutGrid,
   Loader2,
   Lock,
-  MessageCircle,
   Search,
   Table2,
   Trash2,
@@ -56,6 +55,7 @@ import { SPRING_PILL } from "@/components/motion/motion-provider";
 import { usePrivacy } from "@/components/privacy/privacy-provider";
 import { useToast } from "@/components/ui/toast-provider";
 import { HoverTip, InfoHint } from "@/components/ui/tooltip";
+import { WhatsAppActionButton } from "@/components/ui/whatsapp-action-button";
 import {
   CollectionSummaryMatrix,
   StatusDotBadge,
@@ -73,10 +73,10 @@ import {
 import { useCursorTorch } from "@/lib/use-scroll-spotlight";
 import {
   buildTenantUtilityReminder,
-  buildWhatsAppDeepLink,
   downloadMonthCsv,
   formatPaymentAuditLabel,
   formatPaymentAuditTooltip,
+  parseWhatsAppPhones,
 } from "@/lib/export-utils";
 import {
   PAYMENT_MODES,
@@ -583,9 +583,10 @@ export function MonthlyAccordionLedger({
                       <TableBody>
                         {filteredInvoices.map((inv) => {
                           const status = getPaymentStatus(inv);
-                          const waHref = buildWhatsAppDeepLink(
-                            phoneBySpaceId.get(inv.spaceId),
-                            buildTenantUtilityReminder(inv, propertyName)
+                          const spacePhone = phoneBySpaceId.get(inv.spaceId);
+                          const waMessage = buildTenantUtilityReminder(
+                            inv,
+                            propertyName
                           );
                           return (
                             <TableRow key={inv.id}>
@@ -644,19 +645,14 @@ export function MonthlyAccordionLedger({
                               </TableCell>
                               <TableCell className="text-right">
                                 <div className="inline-flex items-center gap-1">
-                                  {waHref && (
-                                    <HoverTip text="Send utility bill directly on WhatsApp">
-                                      <a
-                                        href={waHref}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        aria-label={`Send WhatsApp reminder to #${inv.shop}`}
-                                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-tone-collected hover:bg-tone-collected-accent/15 transition-colors"
-                                      >
-                                        <MessageCircle className="h-3.5 w-3.5" />
-                                      </a>
-                                    </HoverTip>
-                                  )}
+                                  <WhatsAppActionButton
+                                    phone={spacePhone}
+                                    message={waMessage}
+                                    recipientLabel={`#${inv.shop} • ${inv.businessName}`}
+                                    variant="icon"
+                                    tooltip="Send utility bill directly on WhatsApp"
+                                    ariaLabel={`Send WhatsApp reminder to #${inv.shop}`}
+                                  />
                                   <Button
                                     type="button"
                                     variant="ghost"
@@ -695,9 +691,12 @@ export function MonthlyAccordionLedger({
                       const electricAmount = getInvoiceElectricityAmount(inv);
                       const utilityPaid =
                         inv.electricityPaid && inv.maintenancePaid;
-                      const waHref = buildWhatsAppDeepLink(
-                        phoneBySpaceId.get(inv.spaceId),
-                        buildTenantUtilityReminder(inv, propertyName)
+                      const spacePhone = phoneBySpaceId.get(inv.spaceId);
+                      const hasWaRecipient =
+                        parseWhatsAppPhones(spacePhone).length > 0;
+                      const waMessage = buildTenantUtilityReminder(
+                        inv,
+                        propertyName
                       );
                       const auditItems = [
                         inv.rentPaid
@@ -918,23 +917,17 @@ export function MonthlyAccordionLedger({
                             </div>
 
                             <div className="flex items-center gap-1.5 pt-2.5 border-t border-border/60">
-                              {waHref && (
-                                <HoverTip text="Send pre-filled utility bill on WhatsApp">
-                                  <a
-                                    href={waHref}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-tone-collected-accent/35 bg-tone-collected-accent/12 px-2.5 text-xs font-semibold text-tone-collected hover:bg-tone-collected-accent/20 transition-colors shrink-0"
-                                  >
-                                    <MessageCircle className="h-3.5 w-3.5" />
-                                    <span>WhatsApp</span>
-                                  </a>
-                                </HoverTip>
-                              )}
+                              <WhatsAppActionButton
+                                phone={spacePhone}
+                                message={waMessage}
+                                recipientLabel={`#${inv.shop} • ${inv.businessName}`}
+                                variant="pill"
+                                tooltip="Send pre-filled utility bill on WhatsApp"
+                              />
                               <HoverTip
                                 className="flex-1"
                                 text={
-                                  waHref
+                                  hasWaRecipient
                                     ? "Copy utility bill text to clipboard"
                                     : "Copy bill text (add phone in Spaces for 1-click WhatsApp)"
                                 }
@@ -947,7 +940,7 @@ export function MonthlyAccordionLedger({
                                   onClick={() => handleCopyReminder(inv)}
                                 >
                                   <Copy className="mr-1.5 h-3.5 w-3.5" />
-                                  {waHref ? "Copy" : "Copy Reminder"}
+                                  {hasWaRecipient ? "Copy" : "Copy Reminder"}
                                 </Button>
                               </HoverTip>
                               <Button

@@ -7,14 +7,13 @@ import {
   CalendarClock,
   ChevronDown,
   DoorOpen,
-  MessageCircle,
   Settings,
 } from "lucide-react";
 import { SILK_EASE } from "@/components/motion/motion-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/tooltip";
-import { buildWhatsAppDeepLink } from "@/lib/export-utils";
+import { WhatsAppActionButton } from "@/components/ui/whatsapp-action-button";
 import {
   buildLeaseRenewalWhatsAppMessage,
   buildSpaceAlerts,
@@ -134,15 +133,12 @@ export function LeaseAlertsBanner({
           >
             <div className="p-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {summary.all.map((alert) => {
-                const waHref =
+                const waMessage =
                   alert.kind !== "vacant"
-                    ? buildWhatsAppDeepLink(
-                        alert.space.phone,
-                        buildLeaseRenewalWhatsAppMessage(
-                          alert.space,
-                          propertyName,
-                          alert.daysLeft
-                        )
+                    ? buildLeaseRenewalWhatsAppMessage(
+                        alert.space,
+                        propertyName,
+                        alert.daysLeft
                       )
                     : null;
 
@@ -173,18 +169,14 @@ export function LeaseAlertsBanner({
                       </div>
                     </div>
 
-                    {waHref && (
-                      <HoverTip text="Send lease renewal reminder on WhatsApp">
-                        <a
-                          href={waHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex h-7 items-center gap-1 rounded-md border border-tone-collected-accent/35 bg-tone-collected-accent/12 px-2 text-[11px] font-semibold text-tone-collected hover:bg-tone-collected-accent/20 transition-colors shrink-0"
-                        >
-                          <MessageCircle className="h-3 w-3" />
-                          <span>WhatsApp</span>
-                        </a>
-                      </HoverTip>
+                    {waMessage && (
+                      <WhatsAppActionButton
+                        phone={alert.space.phone}
+                        message={waMessage}
+                        recipientLabel={`#${alert.space.shop} • ${alert.space.businessName}`}
+                        variant="compact"
+                        tooltip="Send lease renewal reminder on WhatsApp"
+                      />
                     )}
                   </div>
                 );

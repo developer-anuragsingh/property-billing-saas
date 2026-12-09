@@ -108,8 +108,30 @@ export function buildTenantUtilityReminder(
   ].join("\n");
 }
 
+export const MAX_WHATSAPP_PHONES_PER_SPACE = 6;
+export const MAX_SPACE_PHONE_FIELD_LENGTH = 160;
+
+export interface ParsedWhatsAppPhone {
+  digits: string;
+  display: string;
+}
+
+export interface WhatsAppRecipient extends ParsedWhatsAppPhone {
+  href: string;
+}
+
 /**
- * Normalizes a tenant phone string into WhatsApp-ready E.164 digits (without '+').
+ * Formats E.164 WhatsApp digits into a readable display string.
+ */
+export function formatWhatsAppDisplay(digits: string): string {
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
+  }
+  return `+${digits}`;
+}
+
+/**
+ * Normalizes a single tenant phone string into WhatsApp-ready E.164 digits (without '+').
  * Defaults 10-digit Indian mobile numbers to country code 91.
  */
 export function normalizeWhatsAppPhone(rawPhone?: string | null): string | null {
@@ -128,13 +150,84 @@ export function normalizeWhatsAppPhone(rawPhone?: string | null): string | null 
   return digits;
 }
 
+/**
+ * Parses one or multiple WhatsApp numbers separated by commas, semicolons, slashes, or newlines.
+ * Deduplicates identical numbers while preserving input order.
+ */
+export function parseWhatsAppPhones(
+  rawPhone?: string | null
+): ParsedWhatsAppPhone[] {
+  if (!rawPhone) return [];
+  const tokens = rawPhone
+    .split(/[,;\n/]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  const seen = new Set<string>();
+  const parsed: ParsedWhatsAppPhone[] = [];
+
+  for (const token of tokens) {
+    const digits = normalizeWhatsAppPhone(token);
+    if (!digits || seen.has(digits)) continue;
+    seen.add(digits);
+    parsed.push({
+      digits,
+      display: formatWhatsAppDisplay(digits),
+    });
+    if (parsed.length >= MAX_WHATSAPP_PHONES_PER_SPACE) {
+      break;
+    }
+  }
+
+  return parsed;
+}
+
+/**
+ * Serializes a list of normalized/display numbers cleanly inside Firestore's space.phone limit.
+ */
+export function serializeSpacePhones(phones: ParsedWhatsAppPhone[]): string {
+  const joined: string[] = [];
+  let length = 0;
+
+  for (const phone of phones) {
+    const separatorLen = joined.length > 0 ? 2 : 0;
+    if (length + separatorLen + phone.display.length > MAX_SPACE_PHONE_FIELD_LENGTH) {
+      break;
+    }
+    joined.push(phone.display);
+    length += separatorLen + phone.display.length;
+  }
+
+  return joined.join(", ");
+}
+
+/**
+ * Returns a clean formatted summary of all saved numbers on a space.
+ */
+export function formatSpacePhonesSummary(rawPhone?: string | null): string {
+  const parsed = parseWhatsAppPhones(rawPhone);
+  if (parsed.length === 0) return rawPhone?.trim() ?? "";
+  return parsed.map((p) => p.display).join(", ");
+}
+
+export function buildWhatsAppDeepLinks(
+  rawPhone: string | undefined | null,
+  message: string
+): WhatsAppRecipient[] {
+  const parsed = parseWhatsAppPhones(rawPhone);
+  if (parsed.length === 0) return [];
+  const encodedMessage = encodeURIComponent(message);
+  return parsed.map((entry) => ({
+    ...entry,
+    href: `https://wa.me/${entry.digits}?text=${encodedMessage}`,
+  }));
+}
+
 export function buildWhatsAppDeepLink(
   rawPhone: string | undefined | null,
   message: string
 ): string | null {
-  const digits = normalizeWhatsAppPhone(rawPhone);
-  if (!digits) return null;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+  return buildWhatsAppDeepLinks(rawPhone, message)[0]?.href ?? null;
 }
 
 export function formatPaymentAuditDate(epochMs?: number): string | null {

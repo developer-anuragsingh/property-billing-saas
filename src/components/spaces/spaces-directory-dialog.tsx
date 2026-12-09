@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/table";
 import { SpaceModal } from "@/components/spaces/space-modal";
 import { usePrivacy } from "@/components/privacy/privacy-provider";
+import { formatSpacePhonesSummary } from "@/lib/export-utils";
 import type { Space, SpaceInput, SpaceStatus } from "@/types/billing";
 
 interface SpacesDirectoryDialogProps {
@@ -167,7 +168,9 @@ export function SpacesDirectoryDialog({
                         <div className="font-medium">{space.businessName}</div>
                         <div className="text-xs text-muted-foreground">
                           {space.name}
-                          {space.phone ? ` • ${space.phone}` : ""}
+                          {space.phone
+                            ? ` • ${formatSpacePhonesSummary(space.phone)}`
+                            : ""}
                         </div>
                       </TableCell>
                       <TableCell className="text-right font-mono">

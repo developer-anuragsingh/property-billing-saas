@@ -14,7 +14,6 @@ import {
   FileSpreadsheet,
   IndianRupee,
   Loader2,
-  MessageCircle,
   Search,
   Users,
   Wallet,
@@ -23,6 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 import { HoverTip, InfoHint } from "@/components/ui/tooltip";
+import { WhatsAppActionButton } from "@/components/ui/whatsapp-action-button";
 import { StatusDotBadge } from "@/components/ledger/collection-summary-matrix";
 import { usePrivacy } from "@/components/privacy/privacy-provider";
 import { AnimatedINR } from "@/components/ui/animated-number";
@@ -55,9 +55,9 @@ import {
   getPaymentStatus,
 } from "@/lib/billing-math";
 import {
-  buildWhatsAppDeepLink,
   formatPaymentAuditLabel,
   formatPaymentAuditTooltip,
+  parseWhatsAppPhones,
 } from "@/lib/export-utils";
 import {
   buildTenantConsolidatedPendingMessage,
@@ -877,26 +877,21 @@ export function TenantPaymentSummaryView({
                         </strong>
                       </span>
                       {item.totalDue > 0 && (() => {
-                        const waHref = buildWhatsAppDeepLink(
-                          item.phone,
+                        const pendingMessage =
                           buildTenantConsolidatedPendingMessage(
                             item,
                             activeRangeMeta.label
-                          )
-                        );
+                          );
+                        const hasWaRecipient =
+                          parseWhatsAppPhones(item.phone).length > 0;
                         return (
                           <div className="inline-flex items-center gap-1.5">
-                            {waHref && (
-                              <a
-                                href={waHref}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex h-7 items-center gap-1 rounded-md border border-tone-collected-accent/35 bg-tone-collected-accent/12 px-2.5 text-xs font-semibold text-tone-collected hover:bg-tone-collected-accent/20 transition-colors"
-                              >
-                                <MessageCircle className="h-3 w-3" />
-                                <span>WhatsApp</span>
-                              </a>
-                            )}
+                            <WhatsAppActionButton
+                              phone={item.phone}
+                              message={pendingMessage}
+                              recipientLabel={`#${item.shop} • ${item.businessName}`}
+                              variant="compact"
+                            />
                             <Button
                               type="button"
                               variant="outline"
@@ -905,7 +900,7 @@ export function TenantPaymentSummaryView({
                               onClick={() => void handleCopyReminder(item)}
                             >
                               <Copy className="mr-1 h-3 w-3" />
-                              {waHref ? "Copy" : "Copy Pending Summary"}
+                              {hasWaRecipient ? "Copy" : "Copy Pending Summary"}
                             </Button>
                           </div>
                         );
@@ -1030,14 +1025,11 @@ export function TenantPaymentSummaryView({
                 <TableBody>
                   {visibleSummaries.map((item) => {
                     const isOpen = expandedKey === item.key;
-                    const waHref =
+                    const pendingMessage =
                       item.totalDue > 0
-                        ? buildWhatsAppDeepLink(
-                            item.phone,
-                            buildTenantConsolidatedPendingMessage(
-                              item,
-                              activeRangeMeta.label
-                            )
+                        ? buildTenantConsolidatedPendingMessage(
+                            item,
+                            activeRangeMeta.label
                           )
                         : null;
                     return (
@@ -1045,7 +1037,7 @@ export function TenantPaymentSummaryView({
                         key={item.key}
                         item={item}
                         isOpen={isOpen}
-                        waHref={waHref}
+                        pendingMessage={pendingMessage}
                         showPropertyBadge={propertyScope === "all"}
                         togglingKey={togglingKey}
                         maskINR={maskINR}
@@ -1070,7 +1062,7 @@ export function TenantPaymentSummaryView({
 function FragmentRows({
   item,
   isOpen,
-  waHref,
+  pendingMessage,
   showPropertyBadge,
   togglingKey,
   maskINR,
@@ -1080,7 +1072,7 @@ function FragmentRows({
 }: {
   item: TenantPaymentSummary;
   isOpen: boolean;
-  waHref: string | null;
+  pendingMessage: string | null;
   showPropertyBadge: boolean;
   togglingKey: string | null;
   maskINR: (amount: number, decimals?: number) => string;
@@ -1179,27 +1171,22 @@ function FragmentRows({
           className="text-right"
           onClick={(e) => e.stopPropagation()}
         >
-          {item.totalDue > 0 ? (
+          {item.totalDue > 0 && pendingMessage ? (
             <div className="inline-flex items-center gap-1">
-              {waHref && (
-                <HoverTip text="Send consolidated pending summary on WhatsApp">
-                  <a
-                    href={waHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Send WhatsApp pending summary to #${item.shop}`}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-tone-collected hover:bg-tone-collected-accent/15 transition-colors"
-                  >
-                    <MessageCircle className="h-4 w-4" />
-                  </a>
-                </HoverTip>
-              )}
+              <WhatsAppActionButton
+                phone={item.phone}
+                message={pendingMessage}
+                recipientLabel={`#${item.shop} • ${item.businessName}`}
+                variant="icon"
+                tooltip="Send consolidated pending summary on WhatsApp"
+                ariaLabel={`Send WhatsApp pending summary to #${item.shop}`}
+              />
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 title={
-                  waHref
+                  parseWhatsAppPhones(item.phone).length > 0
                     ? "Copy consolidated pending payment summary"
                     : "Copy summary (add WhatsApp phone in Spaces for 1-click send)"
                 }
