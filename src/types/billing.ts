@@ -16,6 +16,9 @@ export interface Property {
   name: string;
   address?: string;
   status?: PropertyStatus;
+  maintenanceFee?: number;
+  upiId?: string;
+  upiPayeeName?: string;
   createdAt: number;
   updatedAt: number;
 }

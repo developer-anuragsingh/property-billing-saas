@@ -87,6 +87,8 @@ import {
 
 interface MonthlyAccordionLedgerProps {
   propertyName: string;
+  upiId?: string;
+  upiPayeeName?: string;
   spaces?: Space[];
   groupedMonths: Array<{ billingMonth: string; invoices: Invoice[] }>;
   onTogglePayment: (
@@ -103,6 +105,8 @@ type ViewMode = "cards" | "table" | "matrix";
 
 export function MonthlyAccordionLedger({
   propertyName,
+  upiId,
+  upiPayeeName,
   spaces = [],
   groupedMonths,
   onTogglePayment,
@@ -145,7 +149,10 @@ export function MonthlyAccordionLedger({
   async function handleSinglePdf(inv: Invoice) {
     setBusyId(`pdf-${inv.id}`);
     try {
-      await downloadSingleInvoicePdf(inv, propertyName);
+      await downloadSingleInvoicePdf(inv, propertyName, {
+        upiId,
+        upiPayeeName,
+      });
       toast(`Downloaded utility PDF for Space ${inv.shop}.`);
     } catch {
       toast("Failed to generate PDF.", "error");
@@ -157,7 +164,10 @@ export function MonthlyAccordionLedger({
   async function handleBulkPdf(billingMonth: string, invoices: Invoice[]) {
     setBusyId(`bulk-${billingMonth}`);
     try {
-      await downloadBulkMonthPdf(invoices, propertyName, billingMonth);
+      await downloadBulkMonthPdf(invoices, propertyName, billingMonth, {
+        upiId,
+        upiPayeeName,
+      });
       toast(`Downloaded bulk PDF (${invoices.length} invoices).`);
     } catch {
       toast("Failed to generate bulk PDF.", "error");

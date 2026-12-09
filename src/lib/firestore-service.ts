@@ -171,7 +171,14 @@ export function subscribeAllLandlordInvoices(
 
 export async function createProperty(
   landlordId: string,
-  input: { name: string; address?: string; status?: PropertyStatus }
+  input: {
+    name: string;
+    address?: string;
+    status?: PropertyStatus;
+    maintenanceFee?: number;
+    upiId?: string;
+    upiPayeeName?: string;
+  }
 ): Promise<string> {
   const db = requireDb();
   const now = Date.now();
@@ -180,6 +187,13 @@ export async function createProperty(
     name: input.name.trim(),
     address: input.address?.trim() ?? "",
     status: input.status ?? "Active",
+    ...(input.maintenanceFee !== undefined && Number.isFinite(input.maintenanceFee)
+      ? { maintenanceFee: Math.max(0, input.maintenanceFee) }
+      : {}),
+    ...(input.upiId !== undefined ? { upiId: input.upiId.trim() } : {}),
+    ...(input.upiPayeeName !== undefined
+      ? { upiPayeeName: input.upiPayeeName.trim() }
+      : {}),
     createdAt: now,
     updatedAt: now,
   });
@@ -188,13 +202,27 @@ export async function createProperty(
 
 export async function updateProperty(
   propertyId: string,
-  input: { name: string; address?: string; status?: PropertyStatus }
+  input: {
+    name: string;
+    address?: string;
+    status?: PropertyStatus;
+    maintenanceFee?: number;
+    upiId?: string;
+    upiPayeeName?: string;
+  }
 ): Promise<void> {
   const db = requireDb();
   await updateDoc(doc(db, "properties", propertyId), {
     name: input.name.trim(),
     address: input.address?.trim() ?? "",
     ...(input.status !== undefined ? { status: input.status } : {}),
+    ...(input.maintenanceFee !== undefined && Number.isFinite(input.maintenanceFee)
+      ? { maintenanceFee: Math.max(0, input.maintenanceFee) }
+      : {}),
+    ...(input.upiId !== undefined ? { upiId: input.upiId.trim() } : {}),
+    ...(input.upiPayeeName !== undefined
+      ? { upiPayeeName: input.upiPayeeName.trim() }
+      : {}),
     updatedAt: Date.now(),
   });
 }

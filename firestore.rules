@@ -38,6 +38,9 @@ rules_version = '2';
 //   - name: string (required, 1..150 chars)
 //   - address: string (optional, 0..300 chars)
 //   - status: string (optional, in ['Active', 'Inactive']; defaults to 'Active' in app)
+//   - maintenanceFee: number (optional, 0..10000000)
+//   - upiId: string (optional, 0..120 chars)
+//   - upiPayeeName: string (optional, 0..150 chars)
 //   - createdAt: number (required, immutable, epoch ms >= 0)
 //   - updatedAt: number (required, epoch ms >= 0)
 //
@@ -163,6 +166,10 @@ service cloud.firestore {
       return val is number && val >= 0 && val <= maxVal;
     }
 
+    function isValidOptionalNonNegativeNumber(data, field, maxVal) {
+      return !(field in data) || isNonNegativeNumber(data[field], maxVal);
+    }
+
     function isValidEpochMs(val) {
       return val is number && val >= 0 && val <= 9999999999999;
     }
@@ -218,12 +225,19 @@ service cloud.firestore {
     }
 
     function isValidProperty(data) {
-      return hasOnlyAllowedFields(['landlordId', 'name', 'address', 'status', 'createdAt', 'updatedAt'])
+      return hasOnlyAllowedFields([
+          'landlordId', 'name', 'address', 'status',
+          'maintenanceFee', 'upiId', 'upiPayeeName',
+          'createdAt', 'updatedAt'
+        ])
         && hasRequiredFields(['landlordId', 'name', 'createdAt', 'updatedAt'])
         && isValidString(data.landlordId, 1, 128)
         && isValidString(data.name, 1, 150)
         && isValidOptionalString(data, 'address', 0, 300)
         && isValidOptionalPropertyStatus(data)
+        && isValidOptionalNonNegativeNumber(data, 'maintenanceFee', 10000000)
+        && isValidOptionalString(data, 'upiId', 0, 120)
+        && isValidOptionalString(data, 'upiPayeeName', 0, 150)
         && isValidEpochMs(data.createdAt)
         && isValidEpochMs(data.updatedAt);
     }

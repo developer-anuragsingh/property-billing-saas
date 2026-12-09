@@ -10,6 +10,8 @@ import type { Invoice, PaymentMode } from "@/types/billing";
 export interface PdfInvoiceData {
   id: string;
   propertyName: string;
+  upiId?: string;
+  upiPayeeName?: string;
   billingMonth: string;
   shop: string;
   type: Invoice["type"];
@@ -32,11 +34,16 @@ export interface PdfInvoiceData {
  */
 export function toTenantPdfInvoiceData(
   invoice: Invoice,
-  propertyName: string
+  propertyName: string,
+  upi?: { upiId?: string; upiPayeeName?: string }
 ): PdfInvoiceData {
+  const cleanUpi = upi?.upiId?.trim() || undefined;
+  const cleanPayee = upi?.upiPayeeName?.trim() || undefined;
   return {
     id: invoice.id,
     propertyName,
+    ...(cleanUpi ? { upiId: cleanUpi } : {}),
+    ...(cleanPayee ? { upiPayeeName: cleanPayee } : {}),
     billingMonth: invoice.billingMonth,
     shop: invoice.shop,
     type: invoice.type,
@@ -52,6 +59,32 @@ export function toTenantPdfInvoiceData(
     totalDue: invoice.totalDue,
     createdAt: invoice.createdAt,
   };
+}
+
+const UPI_VPA_RE = /^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/;
+
+export function isValidUpiId(rawUpi?: string | null): boolean {
+  if (!rawUpi) return false;
+  return UPI_VPA_RE.test(rawUpi.trim());
+}
+
+/**
+ * Builds an NPCI-compliant UPI deep link URI for scannable PDF QR codes.
+ */
+export function buildUpiPaymentUri(params: {
+  upiId?: string | null;
+  payeeName: string;
+  amount: number;
+  note?: string;
+}): string | null {
+  const pa = params.upiId?.trim() ?? "";
+  if (!isValidUpiId(pa) || !Number.isFinite(params.amount) || params.amount <= 0) {
+    return null;
+  }
+  const pn = params.payeeName.trim() || "Property Utility";
+  const am = params.amount.toFixed(2);
+  const tn = (params.note?.trim() || "Utility Bill").slice(0, 80);
+  return `upi://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${encodeURIComponent(am)}&cu=INR&tn=${encodeURIComponent(tn)}`;
 }
 
 /**

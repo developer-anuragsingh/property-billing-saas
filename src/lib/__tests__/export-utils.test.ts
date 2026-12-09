@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   buildMonthCsvContent,
   buildTenantUtilityReminder,
+  buildUpiPaymentUri,
   buildWhatsAppDeepLink,
   formatPaymentAuditLabel,
   formatPaymentAuditTooltip,
+  isValidUpiId,
   normalizeWhatsAppPhone,
   toTenantPdfInvoiceData,
 } from "../export-utils";
@@ -116,5 +118,38 @@ describe("export-utils", () => {
     const csv = buildMonthCsvContent("Sunrise Plaza", "2026-11", [auditedInvoice]);
     expect(csv).toContain("Rent Audit");
     expect(csv).toContain("UPI");
+  });
+
+  it("validates UPI IDs and builds NPCI UPI QR payment URIs strictly for utility totalDue", () => {
+    expect(isValidUpiId("landlord@okaxis")).toBe(true);
+    expect(isValidUpiId("9876543210@ybl")).toBe(true);
+    expect(isValidUpiId("invalid-upi")).toBe(false);
+    expect(isValidUpiId("bad@x")).toBe(false);
+
+    const uri = buildUpiPaymentUri({
+      upiId: "landlord@okaxis",
+      payeeName: "Sunrise Plaza",
+      amount: 6500,
+      note: "Space #101 2026-11 Utility",
+    });
+    expect(uri).toContain("upi://pay?");
+    expect(uri).toContain("pa=landlord%40okaxis");
+    expect(uri).toContain("am=6500.00");
+    expect(uri).toContain("cu=INR");
+
+    expect(
+      buildUpiPaymentUri({ upiId: "", payeeName: "Sunrise", amount: 6500 })
+    ).toBeNull();
+    expect(
+      buildUpiPaymentUri({ upiId: "landlord@okaxis", payeeName: "Sunrise", amount: 0 })
+    ).toBeNull();
+
+    const pdfWithUpi = toTenantPdfInvoiceData(sampleInvoice, "Sunrise Plaza", {
+      upiId: " landlord@okaxis ",
+      upiPayeeName: " Sunrise Complex ",
+    });
+    expect(pdfWithUpi.upiId).toBe("landlord@okaxis");
+    expect(pdfWithUpi.upiPayeeName).toBe("Sunrise Complex");
+    expect("rentAmount" in pdfWithUpi).toBe(false);
   });
 });

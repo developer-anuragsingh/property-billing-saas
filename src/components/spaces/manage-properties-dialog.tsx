@@ -22,6 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { STANDARD_MAINTENANCE_FEE, formatINR } from "@/lib/billing-math";
 import { isPropertyActive } from "@/lib/firestore-service";
 import type { Property, PropertyStatus } from "@/types/billing";
 
@@ -184,6 +185,19 @@ export function ManagePropertiesDialog({
                         </div>
                         <div className="text-xs text-muted-foreground pl-5">
                           {property.address || "No address provided"}
+                          <span>
+                            {" "}
+                            • Maint{" "}
+                            {formatINR(
+                              property.maintenanceFee ?? STANDARD_MAINTENANCE_FEE
+                            )}
+                          </span>
+                          {property.upiId && (
+                            <span className="text-tone-collected font-medium">
+                              {" "}
+                              • UPI QR Ready
+                            </span>
+                          )}
                         </div>
                       </TableCell>
                       <TableCell>

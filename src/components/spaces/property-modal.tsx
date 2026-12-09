@@ -15,6 +15,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PillSwitch } from "@/components/ui/pill-switch";
+import { STANDARD_MAINTENANCE_FEE } from "@/lib/billing-math";
+import { isValidUpiId } from "@/lib/export-utils";
 import type { Property, PropertyStatus } from "@/types/billing";
 
 interface PropertyModalProps {
@@ -26,6 +28,9 @@ interface PropertyModalProps {
     name: string;
     address: string;
     status: PropertyStatus;
+    maintenanceFee: number;
+    upiId: string;
+    upiPayeeName: string;
   }) => Promise<void>;
   onDelete?: (propertyId: string) => Promise<void>;
 }
@@ -43,6 +48,13 @@ export function PropertyModal({
   const [status, setStatus] = useState<PropertyStatus>(
     property?.status === "Inactive" ? "Inactive" : "Active"
   );
+  const [maintenanceFee, setMaintenanceFee] = useState(
+    String(property?.maintenanceFee ?? STANDARD_MAINTENANCE_FEE)
+  );
+  const [upiId, setUpiId] = useState(property?.upiId ?? "");
+  const [upiPayeeName, setUpiPayeeName] = useState(
+    property?.upiPayeeName ?? ""
+  );
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -54,10 +66,27 @@ export function PropertyModal({
       setError("Property name is required.");
       return;
     }
+    const parsedMaint = Number(maintenanceFee);
+    if (!Number.isFinite(parsedMaint) || parsedMaint < 0) {
+      setError("Default maintenance fee must be 0 or greater.");
+      return;
+    }
+    const trimmedUpi = upiId.trim();
+    if (trimmedUpi && !isValidUpiId(trimmedUpi)) {
+      setError("Enter a valid UPI ID (e.g., name@okaxis or 9876543210@ybl).");
+      return;
+    }
     setError(null);
     setSaving(true);
     try {
-      await onSave({ name: name.trim(), address: address.trim(), status });
+      await onSave({
+        name: name.trim(),
+        address: address.trim(),
+        status,
+        maintenanceFee: Math.round(parsedMaint),
+        upiId: trimmedUpi,
+        upiPayeeName: upiPayeeName.trim(),
+      });
       onOpenChange(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save property.");
@@ -118,6 +147,55 @@ export function PropertyModal({
               value={address}
               onChange={(e) => setAddress(e.target.value)}
             />
+          </div>
+
+          <div className="rounded-xl border border-border/80 bg-muted/25 p-3.5 space-y-3">
+            <div className="text-xs font-semibold flex items-center gap-1.5">
+              <span>Billing &amp; UPI QR Settings</span>
+              <InfoHint text="Sets this property's default maintenance fee and prints a scannable UPI QR code on tenant PDFs." />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="property-maint" className="text-xs">
+                  Maintenance / Space (₹)
+                </Label>
+                <Input
+                  id="property-maint"
+                  type="number"
+                  min={0}
+                  step="1"
+                  required
+                  value={maintenanceFee}
+                  onChange={(e) => setMaintenanceFee(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="property-upi" className="text-xs">
+                  UPI ID (PDF QR)
+                </Label>
+                <Input
+                  id="property-upi"
+                  type="text"
+                  maxLength={120}
+                  placeholder="e.g., landlord@okaxis"
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="property-upi-name" className="text-xs">
+                UPI Payee Name (Optional)
+              </Label>
+              <Input
+                id="property-upi-name"
+                type="text"
+                maxLength={150}
+                placeholder={name.trim() || "e.g., Sunrise Commercial Plaza"}
+                value={upiPayeeName}
+                onChange={(e) => setUpiPayeeName(e.target.value)}
+              />
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/35 p-3.5">

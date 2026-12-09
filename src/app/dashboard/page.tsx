@@ -341,6 +341,9 @@ function DashboardWorkspace() {
     name: string;
     address: string;
     status: PropertyStatus;
+    maintenanceFee?: number;
+    upiId?: string;
+    upiPayeeName?: string;
   }) {
     if (!user) return;
     setDbError(null);
@@ -1155,6 +1158,8 @@ function DashboardWorkspace() {
 
                   <MonthlyAccordionLedger
                     propertyName={activeProperty.name}
+                    upiId={activeProperty.upiId}
+                    upiPayeeName={activeProperty.upiPayeeName}
                     spaces={visibleSpaces}
                     groupedMonths={groupedMonths}
                     onTogglePayment={handleTogglePayment}
@@ -1214,10 +1219,11 @@ function DashboardWorkspace() {
 
       {activeProperty && billDialogOpen && (
         <GenerateBillDialog
-          key={`${activeProperty.id}-${existingMonths.join(",")}`}
+          key={`${activeProperty.id}-${activeProperty.maintenanceFee ?? ""}-${existingMonths.join(",")}`}
           open={billDialogOpen}
           onOpenChange={setBillDialogOpen}
           propertyName={activeProperty.name}
+          defaultMaintenanceFee={activeProperty.maintenanceFee}
           activeSpaces={activeSpaces}
           existingMonths={existingMonths}
           onGenerate={handleGenerateBills}

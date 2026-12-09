@@ -2,8 +2,13 @@
 
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
+import QRCode from "qrcode";
 import { formatINR, formatMonthLabel } from "@/lib/billing-math";
-import { toTenantPdfInvoiceData, type PdfInvoiceData } from "@/lib/export-utils";
+import {
+  buildUpiPaymentUri,
+  toTenantPdfInvoiceData,
+  type PdfInvoiceData,
+} from "@/lib/export-utils";
 import type { Invoice } from "@/types/billing";
 
 function escapeHtml(value: string | number): string {
@@ -15,12 +20,16 @@ function escapeHtml(value: string | number): string {
     .replace(/'/g, "&#39;");
 }
 
-function buildInvoiceHtml(data: PdfInvoiceData): string {
+function buildInvoiceHtml(
+  data: PdfInvoiceData,
+  qrDataUrl?: string | null
+): string {
   const monthLabel = formatMonthLabel(data.billingMonth);
   const generatedDate = new Date(data.createdAt || Date.now()).toLocaleDateString(
     "en-IN",
     { day: "2-digit", month: "short", year: "numeric" }
   );
+  const payeeDisplay = data.upiPayeeName || data.propertyName;
 
   // Uses explicit hex colors so html2canvas never parses Tailwind v4 oklch() tokens.
   return `
@@ -111,6 +120,23 @@ function buildInvoiceHtml(data: PdfInvoiceData): string {
             </tbody>
           </table>
         </div>
+        ${
+          qrDataUrl && data.upiId
+            ? `
+        <div style="margin-top:24px;display:flex;align-items:center;justify-content:space-between;gap:16px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:16px 20px;">
+          <div>
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:#475569;font-weight:700;">Scan &amp; Pay Utility Bill via UPI</div>
+            <div style="font-size:15px;font-weight:700;color:#0f172a;margin-top:4px;">${escapeHtml(payeeDisplay)}</div>
+            <div style="font-size:12px;color:#334155;margin-top:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">UPI ID: ${escapeHtml(data.upiId)}</div>
+            <div style="font-size:12px;color:#0f172a;font-weight:600;margin-top:4px;">Exact Bill Amount: ${escapeHtml(formatINR(data.totalDue))}</div>
+            <div style="font-size:11px;color:#64748b;margin-top:2px;">Works with Google Pay, PhonePe, Paytm &amp; BHIM</div>
+          </div>
+          <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;padding:6px;flex-shrink:0;">
+            <img src="${qrDataUrl}" alt="UPI Payment QR" style="width:94px;height:94px;display:block;" />
+          </div>
+        </div>`
+            : ""
+        }
       </div>
 
       <div style="border-top:1px solid #e2e8f0;padding-top:16px;font-size:12px;color:#64748b;display:flex;justify-content:space-between;">
@@ -144,7 +170,21 @@ async function renderPdfPages(invoices: PdfInvoiceData[]): Promise<jsPDF> {
       if (i > 0) {
         pdf.addPage();
       }
-      container.innerHTML = buildInvoiceHtml(invoices[i]);
+      const inv = invoices[i];
+      const upiUri = buildUpiPaymentUri({
+        upiId: inv.upiId,
+        payeeName: inv.upiPayeeName || inv.propertyName,
+        amount: inv.totalDue,
+        note: `Space #${inv.shop} ${inv.billingMonth} Utility`,
+      });
+      const qrDataUrl = upiUri
+        ? await QRCode.toDataURL(upiUri, {
+            width: 220,
+            margin: 1,
+            color: { dark: "#0f172a", light: "#ffffff" },
+          })
+        : null;
+      container.innerHTML = buildInvoiceHtml(inv, qrDataUrl);
       const element = container.firstElementChild as HTMLElement;
       const canvas = await html2canvas(element, {
         scale: 2,
@@ -163,9 +203,10 @@ async function renderPdfPages(invoices: PdfInvoiceData[]): Promise<jsPDF> {
 
 export async function downloadSingleInvoicePdf(
   invoice: Invoice,
-  propertyName: string
+  propertyName: string,
+  upi?: { upiId?: string; upiPayeeName?: string }
 ): Promise<void> {
-  const safeData = toTenantPdfInvoiceData(invoice, propertyName);
+  const safeData = toTenantPdfInvoiceData(invoice, propertyName, upi);
   const pdf = await renderPdfPages([safeData]);
   const safeShop = invoice.shop.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   pdf.save(`invoice-${invoice.billingMonth}-space-${safeShop}.pdf`);
@@ -174,11 +215,12 @@ export async function downloadSingleInvoicePdf(
 export async function downloadBulkMonthPdf(
   invoices: Invoice[],
   propertyName: string,
-  billingMonth: string
+  billingMonth: string,
+  upi?: { upiId?: string; upiPayeeName?: string }
 ): Promise<void> {
   if (invoices.length === 0) return;
   const safeDataList = invoices.map((inv) =>
-    toTenantPdfInvoiceData(inv, propertyName)
+    toTenantPdfInvoiceData(inv, propertyName, upi)
   );
   const pdf = await renderPdfPages(safeDataList);
   const safeProp = propertyName.toLowerCase().replace(/[^a-z0-9]+/g, "-");

@@ -40,6 +40,7 @@ interface GenerateBillDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   propertyName: string;
+  defaultMaintenanceFee?: number;
   activeSpaces: Space[];
   existingMonths: string[];
   onGenerate: (calculation: MonthlyBillingCalculation) => Promise<void>;
@@ -62,6 +63,7 @@ export function GenerateBillDialog({
   open,
   onOpenChange,
   propertyName,
+  defaultMaintenanceFee = STANDARD_MAINTENANCE_FEE,
   activeSpaces,
   existingMonths,
   onGenerate,
@@ -71,6 +73,9 @@ export function GenerateBillDialog({
   );
   const [masterTotal, setMasterTotal] = useState("");
   const [masterFixed, setMasterFixed] = useState("");
+  const [maintenanceFeeInput, setMaintenanceFeeInput] = useState(() =>
+    String(defaultMaintenanceFee)
+  );
   const [readings, setReadings] = useState<Record<string, MeterReadingDraft>>(() => {
     const init: Record<string, MeterReadingDraft> = {};
     for (const s of activeSpaces) {
@@ -110,9 +115,15 @@ export function GenerateBillDialog({
     [activeSpaces, draft, existingMonths]
   );
 
+  const parsedMaintenanceFee = useMemo(() => {
+    const n = Number(maintenanceFeeInput);
+    if (!Number.isFinite(n) || n < 0) return 0;
+    return Math.round(n);
+  }, [maintenanceFeeInput]);
+
   const preview = useMemo(
-    () => calculateMonthlyBilling(activeSpaces, draft, STANDARD_MAINTENANCE_FEE),
-    [activeSpaces, draft]
+    () => calculateMonthlyBilling(activeSpaces, draft, parsedMaintenanceFee),
+    [activeSpaces, draft, parsedMaintenanceFee]
   );
 
   const previewMap = useMemo(
@@ -193,7 +204,7 @@ export function GenerateBillDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 overflow-hidden flex-1">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="billing-month">Billing Month</Label>
               <Input
@@ -228,6 +239,21 @@ export function GenerateBillDialog({
                 placeholder="e.g., 3000"
                 value={masterFixed}
                 onChange={(e) => setMasterFixed(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="billing-maint" className="inline-flex items-center gap-1">
+                <span>Maintenance / Space (₹)</span>
+                <InfoHint text="Pre-filled from this property's default setting; editable for this billing cycle." />
+              </Label>
+              <Input
+                id="billing-maint"
+                type="number"
+                min={0}
+                step="1"
+                required
+                value={maintenanceFeeInput}
+                onChange={(e) => setMaintenanceFeeInput(e.target.value)}
               />
             </div>
           </div>
