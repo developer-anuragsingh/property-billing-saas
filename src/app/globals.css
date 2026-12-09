@@ -743,9 +743,35 @@
   will-change: transform, opacity;
 }
 
+.lp-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--border) 65%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--border) 65%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 80% 65% at 50% 18%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 65% at 50% 18%, #000 35%, transparent 100%);
+}
+
+@keyframes lp-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.lp-float {
+  animation: lp-float var(--float-duration, 6s) ease-in-out var(--float-delay, 0s) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .backdrop-stream {
+  .backdrop-stream,
+  .lp-float {
     animation: none !important;
+  }
+  .backdrop-stream {
     display: none;
   }
   [data-slot="dialog-overlay"],
