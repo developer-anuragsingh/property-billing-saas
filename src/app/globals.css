@@ -554,6 +554,10 @@
 }
 
 @layer base {
+  :root {
+    --ease-silk: cubic-bezier(0.22, 1, 0.36, 1);
+    --duration-silk: 320ms;
+  }
   * {
     @apply border-border outline-ring/50;
   }
@@ -566,5 +570,200 @@
       radial-gradient(at 15% 0%, color-mix(in oklab, var(--primary) 6%, transparent), transparent 45%),
       radial-gradient(at 85% 5%, color-mix(in oklab, var(--chart-2) 5%, transparent), transparent 40%);
     background-attachment: fixed;
+  }
+}
+
+[data-slot="dialog-overlay"],
+[data-slot="dialog-content"],
+[data-slot="select-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="tooltip-content"],
+[data-slot="accordion-content"] {
+  animation-duration: var(--duration-silk);
+  animation-timing-function: var(--ease-silk);
+}
+
+/* Combo 1 Scroll Spotlight + Cursor Torch + CTA Sheen */
+@property --beam-center {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 88%;
+}
+
+@property --spot-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 92%;
+}
+
+@property --spot-y {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 8%;
+}
+
+@property --spot-opacity {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0.55;
+}
+
+.dot-mesh-tr {
+  background-image: radial-gradient(currentColor 1.25px, transparent 1.25px);
+  background-size: 10px 10px;
+  mask-image: radial-gradient(
+    circle at 100% 0%,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.34) 48%,
+    transparent 76%
+  );
+  -webkit-mask-image: radial-gradient(
+    circle at 100% 0%,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.34) 48%,
+    transparent 76%
+  );
+  will-change: transform;
+}
+
+.edge-spotlight {
+  position: relative;
+}
+
+.edge-spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.75px;
+  background: radial-gradient(
+    185px circle at var(--spot-x, 90%) var(--spot-y, 10%),
+    var(--glow, var(--primary)),
+    color-mix(in oklab, var(--glow, var(--primary)) 26%, transparent) 42%,
+    transparent 74%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: var(--spot-opacity, 0.52);
+  pointer-events: none;
+  transition: opacity 220ms var(--ease-silk);
+  z-index: 2;
+}
+
+.edge-spotlight:hover::before {
+  opacity: 0.95;
+}
+
+/* MKore-style subtle radial cursor torch glow (never obscures text) */
+.cursor-torch {
+  position: relative;
+}
+
+.cursor-torch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    360px circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in oklab, var(--torch-color, var(--primary)) 15%, transparent),
+    transparent 62%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 250ms var(--ease-silk);
+  z-index: 1;
+}
+
+.cursor-torch:hover::after {
+  opacity: 1;
+}
+
+/* Periodic skewed shine sweep for primary CTA buttons */
+@keyframes cta-sheen-sweep {
+  0%,
+  62% {
+    transform: translateX(-160%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+.cta-sheen {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 220ms var(--ease-silk),
+    box-shadow 220ms var(--ease-silk),
+    background-color 220ms var(--ease-silk);
+}
+
+.cta-sheen:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px -10px color-mix(in oklab, var(--primary) 55%, transparent);
+}
+
+.cta-sheen::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.36),
+    transparent
+  );
+  pointer-events: none;
+  animation: cta-sheen-sweep 3.8s ease-in-out infinite;
+}
+
+/* Lightweight falling data/rain streaks for landing & login backdrop */
+@keyframes stream-fall {
+  0% {
+    transform: translateY(-25vh);
+    opacity: 0;
+  }
+  15%,
+  75% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateY(115vh);
+    opacity: 0;
+  }
+}
+
+.backdrop-stream {
+  animation: stream-fall var(--stream-duration, 8s) linear var(--stream-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop-stream {
+    animation: none !important;
+    display: none;
+  }
+  [data-slot="dialog-overlay"],
+  [data-slot="dialog-content"],
+  [data-slot="select-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="tooltip-content"],
+  [data-slot="accordion-content"] {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+  .cta-sheen::after {
+    animation: none !important;
+    display: none;
+  }
+  .dot-mesh-tr,
+  .edge-spotlight::before,
+  .cursor-torch::after {
+    transition-duration: 1ms !important;
   }
 }

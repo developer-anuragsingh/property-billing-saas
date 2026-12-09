@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { InfoHint } from "@/components/ui/tooltip";
 import {
   Dialog,
   DialogContent,
@@ -133,15 +134,22 @@ export function AdminApprovalsDialog({
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-4xl max-h-[88vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-primary" />
-              User Access Approvals
-            </DialogTitle>
-            <DialogDescription>
-              Approve or revoke login access for demo and guest accounts. Enforced
-              directly by Firestore security rules.
-            </DialogDescription>
+          <DialogHeader className="border-b border-border/60 pb-3">
+            <div className="flex items-start gap-3 pr-6">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle className="flex items-center gap-1.5">
+                  <span>User Access Approvals</span>
+                  <InfoHint text="Approve or reject users who sign in before they can access landlord billing data." />
+                </DialogTitle>
+                <DialogDescription className="mt-0.5">
+                  Approve or revoke login access for demo and guest accounts. Enforced
+                  directly by Firestore security rules.
+                </DialogDescription>
+              </div>
+            </div>
           </DialogHeader>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -288,20 +296,26 @@ export function AdminApprovalsDialog({
         }}
       >
         <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
-              <AlertTriangle className="h-5 w-5" />
-              Delete Access Request?
-            </DialogTitle>
-            <DialogDescription>
-              {deleteTarget ? (
-                <>
-                  This will remove the approval record for{" "}
-                  <strong>{deleteTarget.email || deleteTarget.uid}</strong>. If
-                  they sign in again, a new pending request will be created.
-                </>
-              ) : null}
-            </DialogDescription>
+          <DialogHeader className="border-b border-border/60 pb-3">
+            <div className="flex items-start gap-3 pr-6">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive ring-1 ring-destructive/20">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle className="text-destructive">
+                  Delete Access Request?
+                </DialogTitle>
+                <DialogDescription className="mt-0.5">
+                  {deleteTarget ? (
+                    <>
+                      This will remove the approval record for{" "}
+                      <strong>{deleteTarget.email || deleteTarget.uid}</strong>. If
+                      they sign in again, a new pending request will be created.
+                    </>
+                  ) : null}
+                </DialogDescription>
+              </div>
+            </div>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-2">
             <Button

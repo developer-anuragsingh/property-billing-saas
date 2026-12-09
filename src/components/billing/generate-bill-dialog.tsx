@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { AlertTriangle, Loader2, Lock, Unlock } from "lucide-react";
+import { AlertTriangle, Loader2, Lock, Receipt, Unlock } from "lucide-react";
+import { InfoHint } from "@/components/ui/tooltip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -173,12 +174,22 @@ export function GenerateBillDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-5xl max-h-[90vh] flex flex-col">
-        <DialogHeader>
-          <DialogTitle>Generate Monthly Utility Bills — {propertyName}</DialogTitle>
-          <DialogDescription>
-            Enter master utility bill totals and current sub-meter readings for all{" "}
-            <strong>{activeSpaces.length}</strong> active spaces.
-          </DialogDescription>
+        <DialogHeader className="border-b border-border/60 pb-3">
+          <div className="flex items-start gap-3 pr-6">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+              <Receipt className="h-5 w-5" />
+            </div>
+            <div>
+              <DialogTitle className="flex items-center gap-1.5">
+                <span>Generate Monthly Utility Bills — {propertyName}</span>
+                <InfoHint text="Enter master electricity totals and current sub-meter readings to create monthly bills." />
+              </DialogTitle>
+              <DialogDescription className="mt-0.5">
+                Enter master utility bill totals and current sub-meter readings for all{" "}
+                <strong>{activeSpaces.length}</strong> active spaces.
+              </DialogDescription>
+            </div>
+          </div>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 overflow-hidden flex-1">
@@ -233,7 +244,10 @@ export function GenerateBillDialog({
               <div className="font-semibold text-sm">{preview.totalSubUnits} kWh</div>
             </div>
             <div>
-              <div className="text-muted-foreground">Effective Rate</div>
+              <div className="flex items-center gap-1 text-muted-foreground">
+                <span>Effective Rate</span>
+                <InfoHint text="Consumption pool divided by total sub-meter units used across all active spaces." />
+              </div>
               <div className="font-semibold text-sm">
                 {formatINR(preview.perUnitRate, 2)} / kWh
               </div>

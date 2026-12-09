@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Building2, Loader2, Pencil, Plus } from "lucide-react";
+import { Building2, Loader2, Pencil, Plus, SlidersHorizontal } from "lucide-react";
+import { HoverTip, InfoHint } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -82,29 +83,35 @@ export function ManagePropertiesDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl max-h-[88vh] overflow-y-auto">
-        <DialogHeader>
-          <div className="flex flex-wrap items-start justify-between gap-3 pr-6">
-            <div>
-              <DialogTitle className="flex items-center gap-2">
-                <Building2 className="h-5 w-5 text-primary" />
-                Manage Properties
-              </DialogTitle>
-              <DialogDescription>
-                Activate or deactivate properties. Inactive properties are hidden from
-                the property dropdown and quick jump without deleting any data.
-              </DialogDescription>
+        <DialogHeader className="border-b border-border/60 pb-3">
+          <div className="flex flex-wrap items-start justify-between gap-3 pr-8">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+                <SlidersHorizontal className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle className="flex items-center gap-1.5">
+                  <span>Manage Properties</span>
+                  <InfoHint text="Switch properties between Active and Inactive, or edit their name and address." />
+                </DialogTitle>
+                <DialogDescription className="mt-0.5">
+                  Activate or archive properties without deleting any spaces or historical billing data.
+                </DialogDescription>
+              </div>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                onOpenChange(false);
-                onNewProperty();
-              }}
-            >
-              <Plus className="mr-1.5 h-4 w-4" />
-              New Property
-            </Button>
+            <HoverTip text="Create another commercial building or complex">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  onOpenChange(false);
+                  onNewProperty();
+                }}
+              >
+                <Plus className="mr-1.5 h-4 w-4" />
+                New Property
+              </Button>
+            </HoverTip>
           </div>
         </DialogHeader>
 
@@ -140,13 +147,17 @@ export function ManagePropertiesDialog({
               : `No ${filter} properties found.`}
           </div>
         ) : (
-          <div className="rounded-lg border overflow-x-auto">
+          <div className="rounded-xl border border-border/80 bg-card overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Property</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-center">Dropdown Visibility</TableHead>
+                  <TableHead>
+                    <span className="inline-flex items-center gap-1">
+                      <span>Visibility Status</span>
+                      <InfoHint text="Active properties appear in the top switcher. Inactive ones stay safely archived." />
+                    </span>
+                  </TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -163,6 +174,7 @@ export function ManagePropertiesDialog({
                     >
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-1.5">
+                          <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                           <span className="font-semibold">{property.name}</span>
                           {isCurrent && (
                             <Badge variant="secondary" className="text-[10px]">
@@ -170,16 +182,11 @@ export function ManagePropertiesDialog({
                             </Badge>
                           )}
                         </div>
-                        <div className="text-xs text-muted-foreground">
+                        <div className="text-xs text-muted-foreground pl-5">
                           {property.address || "No address provided"}
                         </div>
                       </TableCell>
                       <TableCell>
-                        <Badge variant={active ? "default" : "outline"}>
-                          {active ? "Active" : "Inactive"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-center">
                         <div className="inline-flex items-center gap-2">
                           {isBusy ? (
                             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
@@ -189,12 +196,8 @@ export function ManagePropertiesDialog({
                               onCheckedChange={(checked) =>
                                 void handleToggle(property, checked)
                               }
+                              label={active ? "Active" : "Inactive"}
                               ariaLabel={`Toggle ${property.name} active state`}
-                              title={
-                                active
-                                  ? "Active — visible in dropdown. Click to deactivate."
-                                  : "Inactive — hidden from dropdown. Click to activate."
-                              }
                             />
                           )}
                         </div>
@@ -202,31 +205,34 @@ export function ManagePropertiesDialog({
                       <TableCell className="text-right">
                         <div className="inline-flex items-center gap-1">
                           {active && !isCurrent && (
+                            <HoverTip text="Switch workspace to this property">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => {
+                                  onSelectProperty(property.id);
+                                  onOpenChange(false);
+                                }}
+                              >
+                                Open
+                              </Button>
+                            </HoverTip>
+                          )}
+                          <HoverTip text="Edit property name, address, or delete if empty">
                             <Button
                               type="button"
-                              variant="outline"
-                              size="sm"
-                              className="h-7 px-2 text-xs"
+                              variant="ghost"
+                              size="icon"
                               onClick={() => {
-                                onSelectProperty(property.id);
                                 onOpenChange(false);
+                                onEditProperty(property);
                               }}
                             >
-                              Open
+                              <Pencil className="h-4 w-4" />
                             </Button>
-                          )}
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            title="Edit property"
-                            onClick={() => {
-                              onOpenChange(false);
-                              onEditProperty(property);
-                            }}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
+                          </HoverTip>
                         </div>
                       </TableCell>
                     </TableRow>

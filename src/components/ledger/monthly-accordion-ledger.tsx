@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
+import { m } from "motion/react";
 import {
   Check,
   Copy,
@@ -42,8 +43,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { SPRING_PILL } from "@/components/motion/motion-provider";
 import { usePrivacy } from "@/components/privacy/privacy-provider";
 import { useToast } from "@/components/ui/toast-provider";
+import { HoverTip } from "@/components/ui/tooltip";
 import {
   CollectionSummaryMatrix,
   StatusDotBadge,
@@ -58,6 +61,7 @@ import {
   getInvoiceElectricityAmount,
   getPaymentStatus,
 } from "@/lib/billing-math";
+import { useCursorTorch } from "@/lib/use-scroll-spotlight";
 import {
   buildTenantUtilityReminder,
   downloadMonthCsv,
@@ -86,6 +90,7 @@ export function MonthlyAccordionLedger({
 }: MonthlyAccordionLedgerProps) {
   const { toast } = useToast();
   const { maskINR } = usePrivacy();
+  const { onPointerMove, onPointerLeave } = useCursorTorch();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -239,20 +244,30 @@ export function MonthlyAccordionLedger({
                 { id: "pending", label: "Pending Dues" },
                 { id: "cleared", label: "Fully Cleared" },
               ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setStatusFilter(item.id)}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
-                  statusFilter === item.id
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+            ).map((item) => {
+              const selected = statusFilter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setStatusFilter(item.id)}
+                  className={`relative px-2.5 py-1 rounded-md font-semibold transition-colors duration-200 cursor-pointer ${
+                    selected
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {selected && (
+                    <m.span
+                      layoutId="ledger-status-pill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 rounded-md bg-card shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10">{item.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -260,25 +275,51 @@ export function MonthlyAccordionLedger({
         <div className="grid grid-cols-3 sm:inline-flex shrink-0 rounded-lg border border-border/60 bg-muted/60 p-0.5 text-xs">
           {(
             [
-              { id: "cards", label: "Cards", Icon: LayoutGrid },
-              { id: "table", label: "Table", Icon: Table2 },
-              { id: "matrix", label: "Audit Matrix", Icon: Grid3X3 },
+              {
+                id: "cards",
+                label: "Cards",
+                Icon: LayoutGrid,
+                tip: "View invoices as interactive cards with quick toggles",
+              },
+              {
+                id: "table",
+                label: "Table",
+                Icon: Table2,
+                tip: "Compact spreadsheet table view for desktop scanning",
+              },
+              {
+                id: "matrix",
+                label: "Audit Matrix",
+                Icon: Grid3X3,
+                tip: "Side-by-side payment grid for rent, electric, and maintenance",
+              },
             ] as const
-          ).map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setViewMode(id)}
-              className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-md font-semibold cursor-pointer transition-all whitespace-nowrap ${
-                viewMode === id
-                  ? "bg-card text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span>{label}</span>
-            </button>
-          ))}
+          ).map(({ id, label, Icon, tip }) => {
+            const selected = viewMode === id;
+            return (
+              <HoverTip key={id} text={tip} className="w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setViewMode(id)}
+                  className={`relative inline-flex w-full sm:w-auto items-center justify-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-md font-semibold cursor-pointer transition-colors duration-200 whitespace-nowrap ${
+                    selected
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {selected && (
+                    <m.span
+                      layoutId="ledger-view-pill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 rounded-md bg-card shadow-sm"
+                    />
+                  )}
+                  <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                  <span className="relative z-10">{label}</span>
+                </button>
+              </HoverTip>
+            );
+          })}
         </div>
       </div>
 
@@ -399,46 +440,54 @@ export function MonthlyAccordionLedger({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleCsvExport(billingMonth, invoices)}
-                    >
-                      <FileSpreadsheet className="mr-1.5 h-4 w-4" />
-                      Export CSV
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={busyId === `bulk-${billingMonth}`}
-                      onClick={() => handleBulkPdf(billingMonth, invoices)}
-                    >
-                      {busyId === `bulk-${billingMonth}` ? (
-                        <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                      ) : (
-                        <Files className="mr-1.5 h-4 w-4" />
-                      )}
-                      Bulk PDF ({invoices.length})
-                    </Button>
-                    {isLatest ? (
+                    <HoverTip text="Download this billing cycle as a CSV spreadsheet">
                       <Button
                         type="button"
                         size="sm"
-                        variant="destructive"
-                        onClick={() =>
-                          setVoidTarget({ billingMonth, invoices })
-                        }
+                        variant="outline"
+                        onClick={() => handleCsvExport(billingMonth, invoices)}
                       >
-                        <Trash2 className="mr-1.5 h-4 w-4" />
-                        Void Month
+                        <FileSpreadsheet className="mr-1.5 h-4 w-4" />
+                        Export CSV
                       </Button>
+                    </HoverTip>
+                    <HoverTip text="Generate a single PDF containing all invoices for this month">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busyId === `bulk-${billingMonth}`}
+                        onClick={() => handleBulkPdf(billingMonth, invoices)}
+                      >
+                        {busyId === `bulk-${billingMonth}` ? (
+                          <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Files className="mr-1.5 h-4 w-4" />
+                        )}
+                        Bulk PDF ({invoices.length})
+                      </Button>
+                    </HoverTip>
+                    {isLatest ? (
+                      <HoverTip text="Delete all invoices in the latest cycle and roll back meter readings">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          onClick={() =>
+                            setVoidTarget({ billingMonth, invoices })
+                          }
+                        >
+                          <Trash2 className="mr-1.5 h-4 w-4" />
+                          Void Month
+                        </Button>
+                      </HoverTip>
                     ) : (
-                      <Badge variant="outline" className="py-1.5 px-2.5 gap-1">
-                        <Lock className="h-3 w-3" />
-                        Sequential Lock
-                      </Badge>
+                      <HoverTip text="Older cycles stay locked until newer months are voided">
+                        <Badge variant="outline" className="py-1.5 px-2.5 gap-1">
+                          <Lock className="h-3 w-3" />
+                          Sequential Lock
+                        </Badge>
+                      </HoverTip>
                     )}
                   </div>
                 </div>
@@ -562,7 +611,17 @@ export function MonthlyAccordionLedger({
                       return (
                         <Card
                           key={inv.id}
-                          className="flex flex-col justify-between hover:border-primary/35 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-0.5"
+                          onPointerMove={onPointerMove}
+                          onPointerLeave={onPointerLeave}
+                          style={
+                            {
+                              "--torch-color":
+                                status === "Fully Cleared"
+                                  ? "var(--tone-collected-accent)"
+                                  : "var(--primary)",
+                            } as CSSProperties
+                          }
+                          className="cursor-torch relative overflow-hidden flex flex-col justify-between hover:border-primary/40 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-1"
                         >
                           <CardHeader className="pb-2">
                             <div className="flex items-start justify-between gap-2">
@@ -681,14 +740,15 @@ export function MonthlyAccordionLedger({
                                   const isBusy =
                                     togglingKey === `${inv.id}-${field}`;
                                   return (
-                                    <button
+                                    <m.button
                                       key={field}
                                       type="button"
+                                      whileTap={{ scale: 0.95 }}
                                       disabled={isBusy}
                                       onClick={() =>
                                         handleToggle(inv.id, field, !active)
                                       }
-                                      className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer transition-all ${
+                                      className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
                                         active
                                           ? "bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
                                           : "bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/60"
@@ -700,7 +760,7 @@ export function MonthlyAccordionLedger({
                                         active && <Check className="h-3 w-3" />
                                       )}
                                       {label}
-                                    </button>
+                                    </m.button>
                                   );
                                 })}
                               </div>

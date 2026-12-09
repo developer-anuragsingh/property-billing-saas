@@ -18,6 +18,7 @@ import { useTheme } from "@/components/theme/theme-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PillSwitch } from "@/components/ui/pill-switch";
+import { HoverTip, InfoHint } from "@/components/ui/tooltip";
 import {
   Dialog,
   DialogContent,
@@ -84,18 +85,23 @@ export function ThemeStudioDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
-            <div>
-              <DialogTitle className="flex items-center gap-2">
-                <Palette className="h-5 w-5 text-primary" />
-                Theme Studio &amp; Auto Switcher
-              </DialogTitle>
-              <DialogDescription>
-                Pick a default preset across {THEME_CATALOG.length} themes in{" "}
-                {THEME_CATEGORIES.length} categories, toggle Light/Dark, or
-                enable timed auto/random switching.
-              </DialogDescription>
+        <DialogHeader className="border-b border-border/60 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+                <Palette className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle className="flex items-center gap-1.5">
+                  <span>Theme Studio &amp; Auto Switcher</span>
+                  <InfoHint text="Choose visual presets, Light/Dark mode, and timed rotation schedules." />
+                </DialogTitle>
+                <DialogDescription className="mt-0.5">
+                  Pick a default preset across {THEME_CATALOG.length} themes in{" "}
+                  {THEME_CATEGORIES.length} categories, toggle Light/Dark, or
+                  enable timed auto/random switching.
+                </DialogDescription>
+              </div>
             </div>
             <Badge variant="secondary" className="gap-1.5">
               <Sparkles className="h-3.5 w-3.5 text-primary" />
@@ -409,74 +415,85 @@ export function ThemeStudioDialog({
                                   : "bg-muted/25 opacity-65"
                             }`}
                           >
-                            <button
-                              type="button"
-                              onClick={() => setDefaultTheme(theme.id)}
-                              className="text-left space-y-2 cursor-pointer"
+                            <HoverTip
+                              className="w-full"
+                              text={
+                                isEnabled
+                                  ? `Select ${theme.name} as active workspace theme`
+                                  : `Enable ${theme.name} using the toggle below first`
+                              }
                             >
-                              <div className="flex items-start justify-between gap-2">
-                                <div>
-                                  <div className="text-sm font-bold flex flex-wrap items-center gap-1.5">
-                                    <span>{theme.name}</span>
-                                    {isDefault && (
-                                      <Badge
-                                        variant="secondary"
-                                        className="text-[10px]"
-                                      >
-                                        Default
-                                      </Badge>
-                                    )}
-                                    {!isEnabled && (
-                                      <Badge
-                                        variant="outline"
-                                        className="text-[10px]"
-                                      >
-                                        Disabled
-                                      </Badge>
-                                    )}
+                              <button
+                                type="button"
+                                disabled={!isEnabled}
+                                onClick={() => setDefaultTheme(theme.id)}
+                                className={`w-full text-left space-y-2 ${
+                                  isEnabled
+                                    ? "cursor-pointer"
+                                    : "cursor-not-allowed"
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div>
+                                    <div className="text-sm font-bold flex flex-wrap items-center gap-1.5">
+                                      <span>{theme.name}</span>
+                                      {isDefault && (
+                                        <Badge
+                                          variant="secondary"
+                                          className="text-[10px]"
+                                        >
+                                          Default
+                                        </Badge>
+                                      )}
+                                      {!isEnabled && (
+                                        <Badge
+                                          variant="outline"
+                                          className="text-[10px]"
+                                        >
+                                          Disabled
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    <p className="text-xs text-muted-foreground mt-0.5">
+                                      {theme.tagline}
+                                    </p>
                                   </div>
-                                  <p className="text-xs text-muted-foreground mt-0.5">
-                                    {theme.tagline}
-                                  </p>
+
+                                  <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                                    {theme.swatches.map((color, idx) => (
+                                      <span
+                                        key={idx}
+                                        className="h-4 w-4 rounded-full border border-black/15 shadow-2xs"
+                                        style={{ backgroundColor: color }}
+                                      />
+                                    ))}
+                                  </div>
                                 </div>
 
-                                <div className="flex items-center gap-1 shrink-0 pt-0.5">
-                                  {theme.swatches.map((color, idx) => (
-                                    <span
-                                      key={idx}
-                                      className="h-4 w-4 rounded-full border border-black/15 shadow-2xs"
-                                      style={{ backgroundColor: color }}
-                                    />
-                                  ))}
+                                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[10px]"
+                                  >
+                                    {theme.source}
+                                  </Badge>
+                                  <span>• {theme.fontLabel}</span>
                                 </div>
-                              </div>
-
-                              <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                                <Badge
-                                  variant="outline"
-                                  className="text-[10px]"
-                                >
-                                  {theme.source}
-                                </Badge>
-                                <span>• {theme.fontLabel}</span>
-                              </div>
-                            </button>
+                              </button>
+                            </HoverTip>
 
                             <div className="flex items-center justify-between gap-2 pt-2 border-t text-xs text-muted-foreground">
-                              <span>
-                                {isEnabled
-                                  ? "Enabled (available in manual & random)"
-                                  : "Disabled"}
+                              <span className="inline-flex items-center gap-1">
+                                <span>
+                                  {isEnabled ? "In rotation pool" : "Excluded"}
+                                </span>
+                                <InfoHint text="When enabled, this theme can be selected manually or rotated automatically." />
                               </span>
                               <PillSwitch
                                 checked={isEnabled}
                                 onCheckedChange={() => toggleThemeInPool(theme.id)}
+                                label={isEnabled ? "Enabled" : "Disabled"}
                                 ariaLabel={`Toggle ${theme.name} enabled state`}
-                                title={
-                                  isEnabled
-                                    ? "Enabled — click to disable this theme"
-                                    : "Disabled — click to enable this theme"
-                                }
                               />
                             </div>
                           </div>

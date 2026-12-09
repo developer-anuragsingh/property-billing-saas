@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type CSSProperties } from "react";
+import { m } from "motion/react";
 import {
   Area,
   Bar,
@@ -21,13 +22,16 @@ import {
   TrendingUp,
   Zap,
 } from "lucide-react";
+import { SPRING_PILL } from "@/components/motion/motion-provider";
 import { usePrivacy } from "@/components/privacy/privacy-provider";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { HoverTip, InfoHint } from "@/components/ui/tooltip";
 import {
   calculateDashboardMetrics,
   getInvoiceElectricityAmount,
 } from "@/lib/billing-math";
+import { useCursorTorch } from "@/lib/use-scroll-spotlight";
 import type { Invoice } from "@/types/billing";
 
 interface CollectionTrendChartProps {
@@ -184,6 +188,7 @@ export function CollectionTrendChart({
     () => true,
     () => false
   );
+  const { onPointerMove, onPointerLeave } = useCursorTorch();
 
   if (groupedMonths.length === 0) return null;
 
@@ -242,19 +247,27 @@ export function CollectionTrendChart({
   return (
     <div className="grid gap-4 lg:grid-cols-12">
       {/* Main Chart Card (Option D Capsule Pill Bars / Line L1 / Area R2) */}
-      <Card className="lg:col-span-8">
+      <Card
+        onPointerMove={onPointerMove}
+        onPointerLeave={onPointerLeave}
+        style={{ "--torch-color": "var(--primary)" } as CSSProperties}
+        className="lg:col-span-8 cursor-torch relative overflow-hidden"
+      >
         <CardHeader className="pb-3 flex flex-row flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
               <TrendingUp className="h-4 w-4" />
             </div>
             <div>
-              <CardTitle className="text-sm font-semibold">
-                {chartType === "bar"
-                  ? "Monthly Target vs Collected"
-                  : chartType === "line"
-                    ? "Expected vs Collected Trend & Shortfall Gap"
-                    : "Cashflow Velocity & Tariff Overlay"}
+              <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
+                <span>
+                  {chartType === "bar"
+                    ? "Monthly Target vs Collected"
+                    : chartType === "line"
+                      ? "Expected vs Collected Trend & Shortfall Gap"
+                      : "Cashflow Velocity & Tariff Overlay"}
+                </span>
+                <InfoHint text="Switch between bar, trend line, and cashflow area views across months." />
               </CardTitle>
               <p className="text-xs text-muted-foreground">
                 {points.length === 1
@@ -308,25 +321,51 @@ export function CollectionTrendChart({
             <div className="inline-flex rounded-lg border border-border/60 bg-muted/60 p-0.5 text-xs">
               {(
                 [
-                  { id: "bar", label: "Bar", Icon: BarChart3 },
-                  { id: "line", label: "Line", Icon: LineIcon },
-                  { id: "area", label: "Area", Icon: TrendingUp },
+                  {
+                    id: "bar",
+                    label: "Bar",
+                    Icon: BarChart3,
+                    tip: "Compare monthly billed target vs collected revenue",
+                  },
+                  {
+                    id: "line",
+                    label: "Line",
+                    Icon: LineIcon,
+                    tip: "View collection trend line and pending gap",
+                  },
+                  {
+                    id: "area",
+                    label: "Area",
+                    Icon: TrendingUp,
+                    tip: "View cashflow velocity with electricity rate overlay",
+                  },
                 ] as const
-              ).map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setChartType(id)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-all ${
-                    chartType === id
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
-                </button>
-              ))}
+              ).map(({ id, label, Icon, tip }) => {
+                const selected = chartType === id;
+                return (
+                  <HoverTip key={id} text={tip}>
+                    <button
+                      type="button"
+                      onClick={() => setChartType(id)}
+                      className={`relative inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors duration-200 ${
+                        selected
+                          ? "text-foreground"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {selected && (
+                        <m.span
+                          layoutId="chart-type-pill"
+                          transition={SPRING_PILL}
+                          className="absolute inset-0 rounded-md bg-card shadow-sm"
+                        />
+                      )}
+                      <Icon className="relative z-10 h-3.5 w-3.5" />
+                      <span className="relative z-10">{label}</span>
+                    </button>
+                  </HoverTip>
+                );
+              })}
             </div>
           </div>
         </CardHeader>
@@ -611,7 +650,12 @@ export function CollectionTrendChart({
       {/* Option D Right Column: 2 Stacked Executive Bento Micro-Cards */}
       <div className="lg:col-span-4 flex flex-col gap-4 justify-between">
         {/* Bento Micro-Card 1: Effective Rate Trend Sparkline */}
-        <Card className="flex-1 flex flex-col justify-between">
+        <Card
+          onPointerMove={onPointerMove}
+          onPointerLeave={onPointerLeave}
+          style={{ "--torch-color": "var(--primary)" } as CSSProperties}
+          className="cursor-torch relative overflow-hidden flex-1 flex flex-col justify-between"
+        >
           <CardHeader className="pb-1.5">
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -678,7 +722,12 @@ export function CollectionTrendChart({
         </Card>
 
         {/* Bento Micro-Card 2: Revenue Split Horizontal Segmented Pill Bar */}
-        <Card className="flex-1 flex flex-col justify-between">
+        <Card
+          onPointerMove={onPointerMove}
+          onPointerLeave={onPointerLeave}
+          style={{ "--torch-color": "var(--tone-collected-accent)" } as CSSProperties}
+          className="cursor-torch relative overflow-hidden flex-1 flex flex-col justify-between"
+        >
           <CardHeader className="pb-1.5">
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">

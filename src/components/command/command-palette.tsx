@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   Sun,
   Upload,
+  Users,
 } from "lucide-react";
 import { useTheme } from "@/components/theme/theme-provider";
 import {
@@ -33,6 +34,8 @@ interface CommandPaletteProps {
   onSelectProperty: (id: string) => void;
   onOpenSpaces: () => void;
   onOpenGenerateBill: () => void;
+  onOpenLedgerView: () => void;
+  onOpenSummaryView: () => void;
   onOpenNewProperty: () => void;
   onOpenManageProperties: () => void;
   onOpenImportV20: () => void;
@@ -57,6 +60,8 @@ export function CommandPalette({
   onSelectProperty,
   onOpenSpaces,
   onOpenGenerateBill,
+  onOpenLedgerView,
+  onOpenSummaryView,
   onOpenNewProperty,
   onOpenManageProperties,
   onOpenImportV20,
@@ -112,6 +117,22 @@ export function CommandPalette({
     }
 
     list.push(
+      {
+        id: "view-ledger",
+        group: "Actions",
+        label: "Open Monthly Ledger",
+        hint: "Monthly bills & trend charts",
+        icon: <Building2 className="h-4 w-4 text-muted-foreground" />,
+        run: closeAnd(onOpenLedgerView),
+      },
+      {
+        id: "view-summary",
+        group: "Actions",
+        label: "Open Tenant Payment Summary",
+        hint: "Rent, electricity & maintenance history",
+        icon: <Users className="h-4 w-4 text-primary" />,
+        run: closeAnd(onOpenSummaryView),
+      },
       {
         id: "new-prop",
         group: "Actions",
@@ -206,9 +227,11 @@ export function CommandPalette({
     onOpenChange,
     onOpenGenerateBill,
     onOpenImportV20,
+    onOpenLedgerView,
     onOpenManageProperties,
     onOpenNewProperty,
     onOpenSpaces,
+    onOpenSummaryView,
     onOpenThemeStudio,
     onSelectProperty,
     preferences,

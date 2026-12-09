@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Loader2, Trash2 } from "lucide-react";
+import { Building2, Loader2, Trash2 } from "lucide-react";
+import { InfoHint } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -82,13 +83,21 @@ export function PropertyModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {property ? "Edit Property" : "Add New Property"}
-          </DialogTitle>
-          <DialogDescription>
-            Each property maintains its own spaces directory, sub-meter readings, and monthly ledgers.
-          </DialogDescription>
+        <DialogHeader className="border-b border-border/60 pb-3">
+          <div className="flex items-start gap-3 pr-6">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+              <Building2 className="h-5 w-5" />
+            </div>
+            <div>
+              <DialogTitle className="flex items-center gap-1.5">
+                <span>{property ? "Edit Property" : "Add New Property"}</span>
+                <InfoHint text="Properties keep separate spaces directories, sub-meters, and monthly ledgers." />
+              </DialogTitle>
+              <DialogDescription className="mt-0.5">
+                Each property maintains its own spaces directory, sub-meter readings, and monthly ledgers.
+              </DialogDescription>
+            </div>
+          </div>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
@@ -111,12 +120,15 @@ export function PropertyModal({
             />
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/30 p-3">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/35 p-3.5">
             <div>
-              <div className="text-xs font-semibold">
-                {status === "Active" ? "Active Property" : "Inactive Property"}
+              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                <span>
+                  {status === "Active" ? "Active Property" : "Inactive Property"}
+                </span>
+                <InfoHint text="Inactive properties are hidden from the dropdown without deleting any bills or tenants." />
               </div>
-              <div className="text-[11px] text-muted-foreground">
+              <div className="text-[11px] text-muted-foreground mt-0.5">
                 {status === "Active"
                   ? "Shown in the property dropdown and quick jump."
                   : "Hidden from the property dropdown (data stays safe)."}
@@ -127,16 +139,21 @@ export function PropertyModal({
               onCheckedChange={(checked) =>
                 setStatus(checked ? "Active" : "Inactive")
               }
+              label={status}
               ariaLabel="Toggle property active status"
             />
           </div>
 
           {property && onDelete && (
-            <div className="rounded-lg border border-border/80 bg-muted/30 p-3 space-y-2">
+            <div className="rounded-xl border border-tone-danger-accent/25 bg-tone-danger-accent/5 p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-semibold">Delete Property</div>
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-tone-danger">
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete Property</span>
+                    <InfoHint text="Safety guard: you can only permanently delete a property with 0 spaces and 0 invoices." />
+                  </div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">
                     {canDelete
                       ? "This property has 0 spaces and 0 invoices and can be safely deleted."
                       : "Only empty properties (0 spaces and 0 invoices) can be deleted."}

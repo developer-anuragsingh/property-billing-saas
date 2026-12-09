@@ -75,7 +75,7 @@ export function buildTenantUtilityReminder(
   ].join("\n");
 }
 
-function escapeCsvCell(value: string | number | boolean): string {
+export function escapeCsvCell(value: string | number | boolean): string {
   let str = String(value);
   // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on string cells
   if (typeof value === "string" && /^[=+\-@\t\r]/.test(str)) {
@@ -85,6 +85,18 @@ function escapeCsvCell(value: string | number | boolean): string {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
+}
+
+export function triggerCsvDownload(csv: string, filename: string): void {
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 export function buildMonthCsvContent(
@@ -201,14 +213,6 @@ export function downloadMonthCsv(
   invoices: Invoice[]
 ): void {
   const csv = buildMonthCsvContent(propertyName, billingMonth, invoices);
-  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
   const safeName = propertyName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  a.href = url;
-  a.download = `${safeName}-${billingMonth}-ledger.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  triggerCsvDownload(csv, `${safeName}-${billingMonth}-ledger.csv`);
 }

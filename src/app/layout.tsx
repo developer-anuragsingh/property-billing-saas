@@ -15,6 +15,7 @@ import {
 } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/auth/auth-provider";
+import { MotionProvider } from "@/components/motion/motion-provider";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { ToastProvider } from "@/components/ui/toast-provider";
 
@@ -109,11 +110,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${fontVars} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
-        <ToastProvider>
-          <ThemeProvider>
-            <AuthProvider>{children}</AuthProvider>
-          </ThemeProvider>
-        </ToastProvider>
+        <MotionProvider>
+          <ToastProvider>
+            <ThemeProvider>
+              <AuthProvider>{children}</AuthProvider>
+            </ThemeProvider>
+          </ToastProvider>
+        </MotionProvider>
       </body>
     </html>
   );

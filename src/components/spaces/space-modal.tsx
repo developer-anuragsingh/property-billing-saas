@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Store } from "lucide-react";
+import { InfoHint } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -94,15 +95,25 @@ export function SpaceModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{space ? `Edit Space ${space.shop}` : "Add New Space"}</DialogTitle>
-          <DialogDescription>
-            Only Active spaces are included when generating monthly utility bills.
-          </DialogDescription>
+        <DialogHeader className="border-b border-border/60 pb-3">
+          <div className="flex items-start gap-3 pr-6">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+              <Store className="h-5 w-5" />
+            </div>
+            <div>
+              <DialogTitle className="flex items-center gap-1.5">
+                <span>{space ? `Edit Space ${space.shop}` : "Add New Space"}</span>
+                <InfoHint text="Configure tenant rent, unit type, lease dates, and starting meter reading." />
+              </DialogTitle>
+              <DialogDescription className="mt-0.5">
+                Only Active spaces are included when generating monthly utility bills.
+              </DialogDescription>
+            </div>
+          </div>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Unit Type</Label>
               <Select
@@ -112,7 +123,7 @@ export function SpaceModal({
                 }}
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue>{type}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Office">Office</SelectItem>
@@ -157,7 +168,7 @@ export function SpaceModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="space-rent">Monthly Rent (₹)</Label>
               <Input
@@ -172,7 +183,10 @@ export function SpaceModal({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="space-reading">Last Meter (kWh)</Label>
+              <Label htmlFor="space-reading" className="inline-flex items-center gap-1">
+                <span>Last Meter (kWh)</span>
+                <InfoHint text="Current meter value used as starting reading for the next monthly bill." />
+              </Label>
               <Input
                 id="space-reading"
                 type="number"
@@ -185,7 +199,10 @@ export function SpaceModal({
             </div>
 
             <div className="space-y-1.5">
-              <Label>Status</Label>
+              <Label className="inline-flex items-center gap-1">
+                <span>Status</span>
+                <InfoHint text="Active units receive monthly bills. Vacant or Deleted units are skipped." />
+              </Label>
               <Select
                 value={status}
                 onValueChange={(v) => {
@@ -193,7 +210,7 @@ export function SpaceModal({
                 }}
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue>{status}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Active">Active</SelectItem>

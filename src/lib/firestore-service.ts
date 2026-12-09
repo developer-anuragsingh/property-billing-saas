@@ -93,6 +93,32 @@ export function subscribeSpaces(
   );
 }
 
+export function subscribeAllLandlordSpaces(
+  landlordId: string,
+  onData: (spaces: Space[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const db = requireDb();
+  const q = query(
+    collection(db, "spaces"),
+    where("landlordId", "==", landlordId)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: Space[] = snapshot.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<Space, "id">),
+      }));
+      list.sort((a, b) =>
+        a.shop.localeCompare(b.shop, undefined, { numeric: true })
+      );
+      onData(list);
+    },
+    (err) => onError?.(err)
+  );
+}
+
 export function subscribeInvoices(
   landlordId: string,
   propertyId: string,
@@ -104,6 +130,29 @@ export function subscribeInvoices(
     collection(db, "invoices"),
     where("landlordId", "==", landlordId),
     where("propertyId", "==", propertyId)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: Invoice[] = snapshot.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<Invoice, "id">),
+      }));
+      onData(list);
+    },
+    (err) => onError?.(err)
+  );
+}
+
+export function subscribeAllLandlordInvoices(
+  landlordId: string,
+  onData: (invoices: Invoice[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const db = requireDb();
+  const q = query(
+    collection(db, "invoices"),
+    where("landlordId", "==", landlordId)
   );
   return onSnapshot(
     q,

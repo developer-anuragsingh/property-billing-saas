@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Building2, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { HoverTip, InfoHint } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -96,32 +97,44 @@ export function SpacesDirectoryDialog({
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-4xl max-h-[85vh] flex flex-col">
-          <DialogHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
-              <div>
-                <DialogTitle>Spaces &amp; Tenants Directory — {propertyName}</DialogTitle>
-                <DialogDescription>
-                  Manage commercial units, monthly rent, lease dates, and latest sub-meter readings.
-                </DialogDescription>
+          <DialogHeader className="border-b border-border/60 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+                  <Building2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <DialogTitle className="flex items-center gap-1.5">
+                    <span>Spaces &amp; Tenants Directory — {propertyName}</span>
+                    <InfoHint text="Manage all shops, offices, monthly rents, and starting sub-meter readings." />
+                  </DialogTitle>
+                  <DialogDescription className="mt-0.5">
+                    Manage commercial units, monthly rent, lease dates, and latest sub-meter readings.
+                  </DialogDescription>
+                </div>
               </div>
               <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowDeleted((v) => !v)}
-                >
-                  {showDeleted ? "Hide Deleted" : "Show Deleted"}
-                </Button>
-                <Button type="button" size="sm" onClick={openAddModal}>
-                  <Plus className="mr-1.5 h-4 w-4" />
-                  Add Space
-                </Button>
+                <HoverTip text="Show or hide units previously marked as Deleted">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowDeleted((v) => !v)}
+                  >
+                    {showDeleted ? "Hide Deleted" : "Show Deleted"}
+                  </Button>
+                </HoverTip>
+                <HoverTip text="Add a new shop or office unit to this property">
+                  <Button type="button" size="sm" onClick={openAddModal}>
+                    <Plus className="mr-1.5 h-4 w-4" />
+                    Add Space
+                  </Button>
+                </HoverTip>
               </div>
             </div>
           </DialogHeader>
 
-          <div className="overflow-auto flex-1 border rounded-md">
+          <div className="overflow-auto flex-1 rounded-xl border border-border/80 bg-card/50">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -222,18 +235,22 @@ export function SpacesDirectoryDialog({
         }}
       >
         <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-destructive shrink-0" />
-              Delete Space #{deleteTarget?.shop}?
-            </DialogTitle>
-            <DialogDescription>
-              Are you sure you want to mark{" "}
-              <strong>{deleteTarget?.businessName}</strong> ({deleteTarget?.name})
-              as <strong>Deleted</strong>? It will be excluded from future
-              monthly billing, while past invoices remain intact. You can
-              restore it anytime via <strong>Show Deleted</strong>.
-            </DialogDescription>
+          <DialogHeader className="border-b border-border/60 pb-3">
+            <div className="flex items-start gap-3 pr-6">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive ring-1 ring-destructive/20">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle>Delete Space #{deleteTarget?.shop}?</DialogTitle>
+                <DialogDescription className="mt-1">
+                  Are you sure you want to mark{" "}
+                  <strong>{deleteTarget?.businessName}</strong> ({deleteTarget?.name})
+                  as <strong>Deleted</strong>? It will be excluded from future
+                  monthly billing, while past invoices remain intact. You can
+                  restore it anytime via <strong>Show Deleted</strong>.
+                </DialogDescription>
+              </div>
+            </div>
           </DialogHeader>
           <DialogFooter>
             <Button

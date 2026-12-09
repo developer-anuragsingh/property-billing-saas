@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { CheckCircle2, FileJson, Loader2, Upload } from "lucide-react";
+import { InfoHint } from "@/components/ui/tooltip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -98,11 +99,21 @@ export function ImportV20Dialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Import V20 Backup Data</DialogTitle>
-          <DialogDescription>
-            Select your <code>v20-backup.json</code> file exported from the older V20 app. It creates a new property with all spaces and historical invoices under your account.
-          </DialogDescription>
+        <DialogHeader className="border-b border-border/60 pb-3">
+          <div className="flex items-start gap-3 pr-6">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+              <Upload className="h-5 w-5" />
+            </div>
+            <div>
+              <DialogTitle className="flex items-center gap-1.5">
+                <span>Import V20 Backup Data</span>
+                <InfoHint text="Restores units and past invoices from an older JSON backup file into a new property." />
+              </DialogTitle>
+              <DialogDescription className="mt-0.5">
+                Select your <code>v20-backup.json</code> file exported from the older V20 app. It creates a new property with all spaces and historical invoices under your account.
+              </DialogDescription>
+            </div>
+          </div>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">

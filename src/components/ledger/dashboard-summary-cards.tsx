@@ -1,11 +1,21 @@
 "use client";
 
+import type { CSSProperties } from "react";
+import {
+  CheckCircle2,
+  Clock,
+  IndianRupee,
+  TrendingUp,
+} from "lucide-react";
 import { usePrivacy } from "@/components/privacy/privacy-provider";
+import { AnimatedINR } from "@/components/ui/animated-number";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoHint } from "@/components/ui/tooltip";
 import {
   calculateDashboardMetrics,
   formatMonthLabel,
 } from "@/lib/billing-math";
+import { useCursorTorch, useScrollSpotlight } from "@/lib/use-scroll-spotlight";
 import type { Invoice } from "@/types/billing";
 
 interface DashboardSummaryCardsProps {
@@ -21,7 +31,9 @@ export function DashboardSummaryCards({
   previousInvoices = [],
   recentHistory = [],
 }: DashboardSummaryCardsProps) {
-  const { maskINR } = usePrivacy();
+  usePrivacy();
+  const { setCardRef, setMeshRef } = useScrollSpotlight(4, 280);
+  const { onPointerMove, onPointerLeave } = useCursorTorch();
   const metrics = calculateDashboardMetrics(latestInvoices);
   const prevMetrics = calculateDashboardMetrics(previousInvoices);
   const monthText = latestMonth ? formatMonthLabel(latestMonth) : "No Bills Yet";
@@ -56,15 +68,43 @@ export function DashboardSummaryCards({
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {/* 1. Expected Revenue + MoM Delta + Micro Sparkline */}
-      <Card className="relative overflow-hidden hover:border-primary/35 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-0.5">
+      {/* 1. Expected Revenue + Combo 1 Spotlight + MoM Delta + Sparkline */}
+      <Card
+        ref={setCardRef(0)}
+        onPointerMove={onPointerMove}
+        onPointerLeave={onPointerLeave}
+        style={
+          {
+            "--glow": "var(--primary)",
+            "--torch-color": "var(--primary)",
+          } as CSSProperties
+        }
+        className="edge-spotlight cursor-torch relative overflow-hidden hover:border-primary/45 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-1"
+      >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-primary/10 blur-xl"
+          className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/15 blur-2xl"
         />
-        <CardHeader className="flex flex-row items-center justify-between pb-1.5">
-          <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Expected Revenue
+        <div
+          ref={setMeshRef(0)}
+          aria-hidden="true"
+          className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-24 w-36 text-primary opacity-40"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+          style={{
+            background:
+              "linear-gradient(90deg, transparent calc(var(--beam-center, 88%) - 26%), var(--primary) var(--beam-center, 88%), transparent calc(var(--beam-center, 88%) + 20%))",
+          }}
+        />
+        <CardHeader className="relative z-10 flex flex-row items-center justify-between pb-1.5">
+          <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary backdrop-blur-sm">
+              <TrendingUp className="h-3.5 w-3.5" />
+            </span>
+            <span>Expected Revenue</span>
+            <InfoHint text="Total billed rent, electricity, and maintenance for the latest cycle." />
           </CardTitle>
           {momDeltaPct !== null ? (
             <span
@@ -88,10 +128,10 @@ export function DashboardSummaryCards({
             </span>
           )}
         </CardHeader>
-        <CardContent className="flex items-end justify-between gap-2">
+        <CardContent className="relative z-10 flex items-end justify-between gap-2">
           <div>
             <div className="text-2xl xl:text-[28px] font-semibold tracking-tight text-card-foreground tabular-nums leading-none">
-              {maskINR(metrics.expectedRevenue)}
+              <AnimatedINR value={metrics.expectedRevenue} />
             </div>
             <p className="text-xs text-muted-foreground mt-2">
               Rent + Utility ({monthText})
@@ -127,23 +167,51 @@ export function DashboardSummaryCards({
         </CardContent>
       </Card>
 
-      {/* 2. Collected + Theme-Aware Progress Bar */}
-      <Card className="relative overflow-hidden hover:border-tone-collected-accent/35 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-0.5">
+      {/* 2. Collected + Combo 1 Spotlight + Theme-Aware Progress Bar */}
+      <Card
+        ref={setCardRef(1)}
+        onPointerMove={onPointerMove}
+        onPointerLeave={onPointerLeave}
+        style={
+          {
+            "--glow": "var(--tone-collected-accent)",
+            "--torch-color": "var(--tone-collected-accent)",
+          } as CSSProperties
+        }
+        className="edge-spotlight cursor-torch relative overflow-hidden hover:border-tone-collected-accent/45 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-1"
+      >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-tone-collected-accent/12 blur-xl"
+          className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-tone-collected-accent/15 blur-2xl"
         />
-        <CardHeader className="flex flex-row items-center justify-between pb-1.5">
-          <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Collected
+        <div
+          ref={setMeshRef(1)}
+          aria-hidden="true"
+          className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-24 w-36 text-tone-collected-accent opacity-40"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+          style={{
+            background:
+              "linear-gradient(90deg, transparent calc(var(--beam-center, 88%) - 26%), var(--tone-collected-accent) var(--beam-center, 88%), transparent calc(var(--beam-center, 88%) + 20%))",
+          }}
+        />
+        <CardHeader className="relative z-10 flex flex-row items-center justify-between pb-1.5">
+          <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-tone-collected-accent/25 bg-tone-collected-accent/10 text-tone-collected backdrop-blur-sm">
+              <IndianRupee className="h-3.5 w-3.5" />
+            </span>
+            <span>Collected</span>
+            <InfoHint text="Payments received so far in the latest billing cycle." />
           </CardTitle>
           <span className="rounded-full bg-tone-collected-accent/12 px-2 py-0.5 text-[10px] font-semibold text-tone-collected tabular-nums">
             {collectedPct}%
           </span>
         </CardHeader>
-        <CardContent>
+        <CardContent className="relative z-10">
           <div className="text-2xl xl:text-[28px] font-semibold tracking-tight text-tone-collected tabular-nums leading-none">
-            {maskINR(metrics.collected)}
+            <AnimatedINR value={metrics.collected} />
           </div>
           <div className="mt-3 h-1.5 w-full rounded-full bg-muted overflow-hidden">
             <div
@@ -157,23 +225,51 @@ export function DashboardSummaryCards({
         </CardContent>
       </Card>
 
-      {/* 3. Outstanding + Theme-Aware Pending Ratio Bar */}
-      <Card className="relative overflow-hidden hover:border-tone-outstanding-accent/35 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-0.5">
+      {/* 3. Outstanding + Combo 1 Spotlight + Theme-Aware Pending Ratio Bar */}
+      <Card
+        ref={setCardRef(2)}
+        onPointerMove={onPointerMove}
+        onPointerLeave={onPointerLeave}
+        style={
+          {
+            "--glow": "var(--tone-outstanding-accent)",
+            "--torch-color": "var(--tone-outstanding-accent)",
+          } as CSSProperties
+        }
+        className="edge-spotlight cursor-torch relative overflow-hidden hover:border-tone-outstanding-accent/45 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-1"
+      >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-tone-outstanding-accent/12 blur-xl"
+          className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-tone-outstanding-accent/15 blur-2xl"
         />
-        <CardHeader className="flex flex-row items-center justify-between pb-1.5">
-          <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Outstanding
+        <div
+          ref={setMeshRef(2)}
+          aria-hidden="true"
+          className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-24 w-36 text-tone-outstanding-accent opacity-40"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+          style={{
+            background:
+              "linear-gradient(90deg, transparent calc(var(--beam-center, 88%) - 26%), var(--tone-outstanding-accent) var(--beam-center, 88%), transparent calc(var(--beam-center, 88%) + 20%))",
+          }}
+        />
+        <CardHeader className="relative z-10 flex flex-row items-center justify-between pb-1.5">
+          <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-tone-outstanding-accent/25 bg-tone-outstanding-accent/10 text-tone-outstanding backdrop-blur-sm">
+              <Clock className="h-3.5 w-3.5" />
+            </span>
+            <span>Outstanding</span>
+            <InfoHint text="Remaining unpaid dues across rent, electricity, and maintenance." />
           </CardTitle>
           <span className="rounded-full bg-tone-outstanding-accent/12 px-2 py-0.5 text-[10px] font-semibold text-tone-outstanding tabular-nums">
             {pendingPct}% left
           </span>
         </CardHeader>
-        <CardContent>
+        <CardContent className="relative z-10">
           <div className="text-2xl xl:text-[28px] font-semibold tracking-tight text-tone-outstanding tabular-nums leading-none">
-            {maskINR(metrics.outstanding)}
+            <AnimatedINR value={metrics.outstanding} />
           </div>
           <div className="mt-3 h-1.5 w-full rounded-full bg-muted overflow-hidden">
             <div
@@ -189,17 +285,49 @@ export function DashboardSummaryCards({
         </CardContent>
       </Card>
 
-      {/* 4. Tenant Clearance + 3-Segment Proportional Bar */}
-      <Card className="relative overflow-hidden hover:border-primary/35 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-0.5">
-        <CardHeader className="flex flex-row items-center justify-between pb-1.5">
-          <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Tenant Clearance
+      {/* 4. Tenant Clearance + Combo 1 Spotlight + 3-Segment Proportional Bar */}
+      <Card
+        ref={setCardRef(3)}
+        onPointerMove={onPointerMove}
+        onPointerLeave={onPointerLeave}
+        style={
+          {
+            "--glow": "var(--primary)",
+            "--torch-color": "var(--primary)",
+          } as CSSProperties
+        }
+        className="edge-spotlight cursor-torch relative overflow-hidden hover:border-primary/45 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-1"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/15 blur-2xl"
+        />
+        <div
+          ref={setMeshRef(3)}
+          aria-hidden="true"
+          className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-24 w-36 text-primary opacity-40"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+          style={{
+            background:
+              "linear-gradient(90deg, transparent calc(var(--beam-center, 88%) - 26%), var(--primary) var(--beam-center, 88%), transparent calc(var(--beam-center, 88%) + 20%))",
+          }}
+        />
+        <CardHeader className="relative z-10 flex flex-row items-center justify-between pb-1.5">
+          <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary backdrop-blur-sm">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            </span>
+            <span>Tenant Clearance</span>
+            <InfoHint text="Share of spaces that have paid all three bill components." />
           </CardTitle>
           <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
             {latestInvoices.length} unit{latestInvoices.length === 1 ? "" : "s"}
           </span>
         </CardHeader>
-        <CardContent>
+        <CardContent className="relative z-10">
           <div className="text-2xl xl:text-[28px] font-semibold tracking-tight text-card-foreground tabular-nums leading-none">
             {metrics.clearedCount} / {latestInvoices.length}
           </div>
