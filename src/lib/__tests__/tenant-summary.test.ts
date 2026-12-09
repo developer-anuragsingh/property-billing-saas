@@ -6,7 +6,7 @@ import {
   filterAndSortTenantSummaries,
   getCutoffBillingMonth,
 } from "../tenant-summary";
-import type { Invoice } from "@/types/billing";
+import type { Invoice, Space } from "@/types/billing";
 
 function makeInvoice(overrides: Partial<Invoice>): Invoice {
   return {
@@ -171,5 +171,42 @@ describe("tenant payment summary engine", () => {
 
     const csv = buildTenantSummaryCsv(summaries, "Last 3 Months");
     expect(csv).toContain("'=HYPERLINK");
+  });
+
+  it("propagates space phone number onto tenant payment summary for 1-click WhatsApp", () => {
+    const ref = new Date(2026, 11, 5);
+    const spacesById = new Map<string, Space>([
+      [
+        "space-1",
+        {
+          id: "space-1",
+          landlordId: "uid-1",
+          propertyId: "prop-1",
+          type: "Office",
+          shop: "1",
+          businessName: "Design Studio",
+          name: "Sanjeev",
+          phone: "9876543210",
+          monthlyRent: 20000,
+          startDate: "",
+          endDate: "",
+          lastReading: 300,
+          status: "Active",
+          createdAt: 1000,
+          updatedAt: 1000,
+        },
+      ],
+    ]);
+
+    const summaries = buildTenantPaymentSummaries({
+      invoices: [makeInvoice({})],
+      propertyNamesById: new Map([["prop-1", "Sunrise Plaza"]]),
+      spacesById,
+      range: "3m",
+      refDate: ref,
+    });
+
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0].phone).toBe("9876543210");
   });
 });

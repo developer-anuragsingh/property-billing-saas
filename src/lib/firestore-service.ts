@@ -2,6 +2,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   onSnapshot,
   query,
@@ -19,6 +20,7 @@ import {
 import type {
   Invoice,
   MonthlyBillingCalculation,
+  PaymentMode,
   Property,
   PropertyStatus,
   Space,
@@ -227,6 +229,7 @@ export async function createSpace(
     shop: input.shop.trim(),
     businessName: input.businessName.trim(),
     name: input.name.trim(),
+    phone: input.phone?.trim() ?? "",
     createdAt: now,
     updatedAt: now,
   });
@@ -245,6 +248,7 @@ export async function updateSpace(
       ? { businessName: input.businessName.trim() }
       : {}),
     ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+    ...(input.phone !== undefined ? { phone: input.phone.trim() } : {}),
     updatedAt: Date.now(),
   });
 }
@@ -303,15 +307,26 @@ export async function generateMonthlyInvoicesBatch(
   await batch.commit();
 }
 
+const PAYMENT_AUDIT_KEYS = {
+  rentPaid: { paidAt: "rentPaidAt", mode: "rentPaymentMode" },
+  electricityPaid: { paidAt: "electricityPaidAt", mode: "electricityPaymentMode" },
+  maintenancePaid: { paidAt: "maintenancePaidAt", mode: "maintenancePaymentMode" },
+} as const;
+
 export async function toggleInvoicePayment(
   invoiceId: string,
   field: "rentPaid" | "electricityPaid" | "maintenancePaid",
-  value: boolean
+  value: boolean,
+  paymentMode: PaymentMode = "UPI"
 ): Promise<void> {
   const db = requireDb();
+  const auditKeys = PAYMENT_AUDIT_KEYS[field];
+  const now = Date.now();
   await updateDoc(doc(db, "invoices", invoiceId), {
     [field]: value,
-    updatedAt: Date.now(),
+    [auditKeys.paidAt]: value ? now : deleteField(),
+    [auditKeys.mode]: value ? paymentMode : deleteField(),
+    updatedAt: now,
   });
 }
 

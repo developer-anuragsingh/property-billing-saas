@@ -40,6 +40,7 @@ export function SpaceModal({
   const [shop, setShop] = useState(space?.shop ?? "");
   const [businessName, setBusinessName] = useState(space?.businessName ?? "");
   const [name, setName] = useState(space?.name ?? "");
+  const [phone, setPhone] = useState(space?.phone ?? "");
   const [monthlyRent, setMonthlyRent] = useState(
     space ? String(space.monthlyRent) : ""
   );
@@ -78,6 +79,7 @@ export function SpaceModal({
         shop: shop.trim(),
         businessName: businessName.trim(),
         name: name.trim(),
+        phone: phone.trim(),
         monthlyRent: parsedRent,
         startDate,
         endDate,
@@ -166,6 +168,21 @@ export function SpaceModal({
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="space-phone" className="inline-flex items-center gap-1">
+              <span>WhatsApp / Phone (Optional)</span>
+              <InfoHint text="Used for 1-click WhatsApp bill reminders (10 digits defaults to +91)." />
+            </Label>
+            <Input
+              id="space-phone"
+              type="tel"
+              maxLength={24}
+              placeholder="e.g., +91 98765 43210"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

@@ -6,6 +6,10 @@ export type PropertyStatus = "Active" | "Inactive";
 
 export type PaymentStatus = "Fully Cleared" | "Partial" | "Unpaid";
 
+export type PaymentMode = "UPI" | "Cash" | "Bank" | "Cheque";
+
+export const PAYMENT_MODES: PaymentMode[] = ["UPI", "Cash", "Bank", "Cheque"];
+
 export interface Property {
   id: string;
   landlordId: string;
@@ -24,6 +28,7 @@ export interface Space {
   shop: string;
   businessName: string;
   name: string;
+  phone?: string;
   monthlyRent: number;
   startDate: string;
   endDate: string;
@@ -38,6 +43,7 @@ export interface SpaceInput {
   shop: string;
   businessName: string;
   name: string;
+  phone?: string;
   monthlyRent: number;
   startDate: string;
   endDate: string;
@@ -71,8 +77,14 @@ export interface Invoice {
   maintenance: number;
   totalDue: number;
   rentPaid: boolean;
+  rentPaidAt?: number;
+  rentPaymentMode?: PaymentMode;
   electricityPaid: boolean;
+  electricityPaidAt?: number;
+  electricityPaymentMode?: PaymentMode;
   maintenancePaid: boolean;
+  maintenancePaidAt?: number;
+  maintenancePaymentMode?: PaymentMode;
   createdAt: number;
   updatedAt: number;
 }

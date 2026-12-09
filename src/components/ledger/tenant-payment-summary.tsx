@@ -14,8 +14,10 @@ import {
   FileSpreadsheet,
   IndianRupee,
   Loader2,
+  MessageCircle,
   Search,
   Users,
+  Wallet,
   Wrench,
   X,
   Zap,
@@ -53,6 +55,11 @@ import {
   getPaymentStatus,
 } from "@/lib/billing-math";
 import {
+  buildWhatsAppDeepLink,
+  formatPaymentAuditLabel,
+  formatPaymentAuditTooltip,
+} from "@/lib/export-utils";
+import {
   buildTenantConsolidatedPendingMessage,
   buildTenantPaymentSummaries,
   calculateSummaryTotals,
@@ -66,7 +73,13 @@ import {
   type SummaryTimeRange,
   type TenantPaymentSummary,
 } from "@/lib/tenant-summary";
-import type { Invoice, Property, Space } from "@/types/billing";
+import {
+  PAYMENT_MODES,
+  type Invoice,
+  type PaymentMode,
+  type Property,
+  type Space,
+} from "@/types/billing";
 
 interface TenantPaymentSummaryViewProps {
   activeProperty: Property | null;
@@ -81,7 +94,8 @@ interface TenantPaymentSummaryViewProps {
   onTogglePayment: (
     invoiceId: string,
     field: "rentPaid" | "electricityPaid" | "maintenancePaid",
-    value: boolean
+    value: boolean,
+    paymentMode?: PaymentMode
   ) => Promise<void>;
 }
 
@@ -167,6 +181,7 @@ export function TenantPaymentSummaryView({
   const [includeArchivedSpaces, setIncludeArchivedSpaces] = useState(true);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI");
 
   const activePropertyIds = useMemo(
     () => new Set(activeProperties.map((p) => p.id)),
@@ -253,7 +268,7 @@ export function TenantPaymentSummaryView({
     const busyKey = `${invoiceId}-${field}`;
     setTogglingKey(busyKey);
     try {
-      await onTogglePayment(invoiceId, field, nextValue);
+      await onTogglePayment(invoiceId, field, nextValue, paymentMode);
     } finally {
       setTogglingKey(null);
     }
@@ -468,6 +483,27 @@ export function TenantPaymentSummaryView({
                     <SelectItem value="paid_desc">Highest Paid</SelectItem>
                     <SelectItem value="shop_asc">Space #</SelectItem>
                     <SelectItem value="name_asc">Tenant Name</SelectItem>
+                  </SelectContent>
+                </Select>
+              </HoverTip>
+
+              <HoverTip text="Mode recorded whenever you mark Rent, Electricity, or Maintenance as Paid">
+                <Select
+                  value={paymentMode}
+                  onValueChange={(v) => v && setPaymentMode(v as PaymentMode)}
+                >
+                  <SelectTrigger className="h-8 w-28 text-xs bg-background">
+                    <span className="inline-flex items-center gap-1.5 truncate">
+                      <Wallet className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <SelectValue>{paymentMode}</SelectValue>
+                    </span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PAYMENT_MODES.map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {m}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </HoverTip>
@@ -833,25 +869,47 @@ export function TenantPaymentSummaryView({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-xs pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
                       <span className="text-muted-foreground">
                         Pending:{" "}
                         <strong className="font-mono text-tone-outstanding">
                           {maskINR(item.totalDue)}
                         </strong>
                       </span>
-                      {item.totalDue > 0 && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 text-xs"
-                          onClick={() => void handleCopyReminder(item)}
-                        >
-                          <Copy className="mr-1 h-3 w-3" />
-                          Copy Pending Summary
-                        </Button>
-                      )}
+                      {item.totalDue > 0 && (() => {
+                        const waHref = buildWhatsAppDeepLink(
+                          item.phone,
+                          buildTenantConsolidatedPendingMessage(
+                            item,
+                            activeRangeMeta.label
+                          )
+                        );
+                        return (
+                          <div className="inline-flex items-center gap-1.5">
+                            {waHref && (
+                              <a
+                                href={waHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex h-7 items-center gap-1 rounded-md border border-tone-collected-accent/35 bg-tone-collected-accent/12 px-2.5 text-xs font-semibold text-tone-collected hover:bg-tone-collected-accent/20 transition-colors"
+                              >
+                                <MessageCircle className="h-3 w-3" />
+                                <span>WhatsApp</span>
+                              </a>
+                            )}
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-xs"
+                              onClick={() => void handleCopyReminder(item)}
+                            >
+                              <Copy className="mr-1 h-3 w-3" />
+                              {waHref ? "Copy" : "Copy Pending Summary"}
+                            </Button>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <AnimatePresence initial={false}>
@@ -880,23 +938,30 @@ export function TenantPaymentSummaryView({
                                   <div className="grid grid-cols-3 gap-1.5">
                                     {(
                                       [
-                                        ["rentPaid", "Rent", inv.rentPaid, inv.rentAmount],
+                                        ["rentPaid", "Rent", inv.rentPaid, inv.rentAmount, inv.rentPaidAt, inv.rentPaymentMode],
                                         [
                                           "electricityPaid",
                                           "Elec",
                                           inv.electricityPaid,
                                           elecAmount,
+                                          inv.electricityPaidAt,
+                                          inv.electricityPaymentMode,
                                         ],
                                         [
                                           "maintenancePaid",
                                           "Maint",
                                           inv.maintenancePaid,
                                           inv.maintenance,
+                                          inv.maintenancePaidAt,
+                                          inv.maintenancePaymentMode,
                                         ],
                                       ] as const
-                                    ).map(([field, label, active, amt]) => {
+                                    ).map(([field, label, active, amt, paidAt, mode]) => {
                                       const isBusy =
                                         togglingKey === `${inv.id}-${field}`;
+                                      const auditLabel = active
+                                        ? formatPaymentAuditLabel(paidAt, mode)
+                                        : null;
                                       return (
                                         <m.button
                                           key={field}
@@ -927,6 +992,11 @@ export function TenantPaymentSummaryView({
                                           <div className="font-mono text-[10px]">
                                             {maskINR(amt)}
                                           </div>
+                                          {auditLabel && (
+                                            <div className="text-[10px] opacity-80 truncate">
+                                              {auditLabel}
+                                            </div>
+                                          )}
                                         </m.button>
                                       );
                                     })}
@@ -960,11 +1030,22 @@ export function TenantPaymentSummaryView({
                 <TableBody>
                   {visibleSummaries.map((item) => {
                     const isOpen = expandedKey === item.key;
+                    const waHref =
+                      item.totalDue > 0
+                        ? buildWhatsAppDeepLink(
+                            item.phone,
+                            buildTenantConsolidatedPendingMessage(
+                              item,
+                              activeRangeMeta.label
+                            )
+                          )
+                        : null;
                     return (
                       <FragmentRows
                         key={item.key}
                         item={item}
                         isOpen={isOpen}
+                        waHref={waHref}
                         showPropertyBadge={propertyScope === "all"}
                         togglingKey={togglingKey}
                         maskINR={maskINR}
@@ -989,6 +1070,7 @@ export function TenantPaymentSummaryView({
 function FragmentRows({
   item,
   isOpen,
+  waHref,
   showPropertyBadge,
   togglingKey,
   maskINR,
@@ -998,6 +1080,7 @@ function FragmentRows({
 }: {
   item: TenantPaymentSummary;
   isOpen: boolean;
+  waHref: string | null;
   showPropertyBadge: boolean;
   togglingKey: string | null;
   maskINR: (amount: number, decimals?: number) => string;
@@ -1097,15 +1180,34 @@ function FragmentRows({
           onClick={(e) => e.stopPropagation()}
         >
           {item.totalDue > 0 ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              title="Copy consolidated pending payment summary"
-              onClick={onCopyReminder}
-            >
-              <Copy className="h-4 w-4" />
-            </Button>
+            <div className="inline-flex items-center gap-1">
+              {waHref && (
+                <HoverTip text="Send consolidated pending summary on WhatsApp">
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Send WhatsApp pending summary to #${item.shop}`}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-tone-collected hover:bg-tone-collected-accent/15 transition-colors"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                  </a>
+                </HoverTip>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                title={
+                  waHref
+                    ? "Copy consolidated pending payment summary"
+                    : "Copy summary (add WhatsApp phone in Spaces for 1-click send)"
+                }
+                onClick={onCopyReminder}
+              >
+                <Copy className="h-4 w-4" />
+              </Button>
+            </div>
           ) : (
             <span className="inline-flex h-8 w-8 items-center justify-center text-tone-collected">
               <Check className="h-4 w-4" />
@@ -1143,33 +1245,52 @@ function FragmentRows({
                         </TableCell>
                         {(
                           [
-                            ["rentPaid", inv.rentPaid, inv.rentAmount],
-                            ["electricityPaid", inv.electricityPaid, elecAmount],
-                            ["maintenancePaid", inv.maintenancePaid, inv.maintenance],
+                            ["rentPaid", "Rent", inv.rentPaid, inv.rentAmount, inv.rentPaidAt, inv.rentPaymentMode],
+                            ["electricityPaid", "Electricity", inv.electricityPaid, elecAmount, inv.electricityPaidAt, inv.electricityPaymentMode],
+                            ["maintenancePaid", "Maintenance", inv.maintenancePaid, inv.maintenance, inv.maintenancePaidAt, inv.maintenancePaymentMode],
                           ] as const
-                        ).map(([field, active, amt]) => {
+                        ).map(([field, label, active, amt, paidAt, mode]) => {
                           const busy = togglingKey === `${inv.id}-${field}`;
+                          const auditLabel = active
+                            ? formatPaymentAuditLabel(paidAt, mode)
+                            : null;
                           return (
                             <TableCell key={field} className="text-center">
-                              <m.button
-                                type="button"
-                                whileTap={{ scale: 0.95 }}
-                                disabled={busy}
-                                onClick={() =>
-                                  void onTogglePayment(inv.id, field, !active)
-                                }
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors tabular-nums ${
-                                  active
-                                    ? "bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
-                                    : "bg-muted/50 text-muted-foreground border-border hover:text-foreground"
-                                }`}
-                              >
-                                {busy && (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
+                              <HoverTip
+                                text={formatPaymentAuditTooltip(
+                                  label,
+                                  active,
+                                  paidAt,
+                                  mode
                                 )}
-                                <span>{maskINR(amt)}</span>
-                                <span>• {active ? "Paid" : "Due"}</span>
-                              </m.button>
+                              >
+                                <m.button
+                                  type="button"
+                                  whileTap={{ scale: 0.95 }}
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void onTogglePayment(inv.id, field, !active)
+                                  }
+                                  className={`inline-flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors tabular-nums ${
+                                    active
+                                      ? "bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
+                                      : "bg-muted/50 text-muted-foreground border-border hover:text-foreground"
+                                  }`}
+                                >
+                                  <span className="inline-flex items-center gap-1.5">
+                                    {busy && (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    )}
+                                    <span>{maskINR(amt)}</span>
+                                    <span>• {active ? "Paid" : "Due"}</span>
+                                  </span>
+                                  {auditLabel && (
+                                    <span className="text-[10px] font-normal opacity-80">
+                                      {auditLabel}
+                                    </span>
+                                  )}
+                                </m.button>
+                              </HoverTip>
                             </TableCell>
                           );
                         })}

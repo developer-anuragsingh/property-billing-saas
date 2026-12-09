@@ -89,6 +89,7 @@ import type {
   AccessStatus,
   Invoice,
   MonthlyBillingCalculation,
+  PaymentMode,
   Property,
   PropertyStatus,
   Space,
@@ -417,17 +418,18 @@ function DashboardWorkspace() {
   async function handleTogglePayment(
     invoiceId: string,
     field: "rentPaid" | "electricityPaid" | "maintenancePaid",
-    value: boolean
+    value: boolean,
+    paymentMode: PaymentMode = "UPI"
   ) {
     setDbError(null);
-    await toggleInvoicePayment(invoiceId, field, value);
+    await toggleInvoicePayment(invoiceId, field, value, paymentMode);
     const label =
       field === "rentPaid"
         ? "Rent"
         : field === "electricityPaid"
           ? "Electricity"
           : "Maintenance";
-    toast(`${label} marked as ${value ? "Paid" : "Pending"}.`);
+    toast(`${label} marked as ${value ? `Paid (${paymentMode})` : "Pending"}.`);
   }
 
   async function handleVoidLatestMonth(
@@ -1153,6 +1155,7 @@ function DashboardWorkspace() {
 
                   <MonthlyAccordionLedger
                     propertyName={activeProperty.name}
+                    spaces={visibleSpaces}
                     groupedMonths={groupedMonths}
                     onTogglePayment={handleTogglePayment}
                     onVoidLatestMonth={handleVoidLatestMonth}

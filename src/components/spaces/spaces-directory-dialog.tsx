@@ -167,6 +167,7 @@ export function SpacesDirectoryDialog({
                         <div className="font-medium">{space.businessName}</div>
                         <div className="text-xs text-muted-foreground">
                           {space.name}
+                          {space.phone ? ` • ${space.phone}` : ""}
                         </div>
                       </TableCell>
                       <TableCell className="text-right font-mono">

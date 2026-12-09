@@ -5,7 +5,7 @@ import {
   getInvoiceExpectedTotal,
   getPaymentStatus,
 } from "@/lib/billing-math";
-import type { Invoice } from "@/types/billing";
+import type { Invoice, PaymentMode } from "@/types/billing";
 
 export interface PdfInvoiceData {
   id: string;
@@ -75,6 +75,74 @@ export function buildTenantUtilityReminder(
   ].join("\n");
 }
 
+/**
+ * Normalizes a tenant phone string into WhatsApp-ready E.164 digits (without '+').
+ * Defaults 10-digit Indian mobile numbers to country code 91.
+ */
+export function normalizeWhatsAppPhone(rawPhone?: string | null): string | null {
+  if (!rawPhone) return null;
+  let digits = rawPhone.replace(/\D/g, "");
+  if (!digits) return null;
+  if (digits.length === 11 && digits.startsWith("0")) {
+    digits = digits.slice(1);
+  }
+  if (digits.length === 10) {
+    digits = `91${digits}`;
+  }
+  if (digits.length < 11 || digits.length > 15) {
+    return null;
+  }
+  return digits;
+}
+
+export function buildWhatsAppDeepLink(
+  rawPhone: string | undefined | null,
+  message: string
+): string | null {
+  const digits = normalizeWhatsAppPhone(rawPhone);
+  if (!digits) return null;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+export function formatPaymentAuditDate(epochMs?: number): string | null {
+  if (!epochMs || !Number.isFinite(epochMs)) return null;
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "short",
+  }).format(new Date(epochMs));
+}
+
+export function formatPaymentAuditLabel(
+  paidAt?: number,
+  mode?: PaymentMode
+): string | null {
+  const datePart = formatPaymentAuditDate(paidAt);
+  if (!datePart && !mode) return null;
+  if (datePart && mode) return `${datePart} • ${mode}`;
+  return datePart ?? mode ?? null;
+}
+
+export function formatPaymentAuditTooltip(
+  label: string,
+  paid: boolean,
+  paidAt?: number,
+  mode?: PaymentMode
+): string {
+  if (!paid) {
+    return `Click to mark ${label} as Paid`;
+  }
+  if (!paidAt && !mode) {
+    return `${label} marked Paid • Click to mark Pending`;
+  }
+  const fullDate = paidAt
+    ? new Intl.DateTimeFormat("en-IN", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date(paidAt))
+    : "earlier";
+  return `Paid on ${fullDate}${mode ? ` via ${mode}` : ""} • Click to mark Pending`;
+}
+
 export function escapeCsvCell(value: string | number | boolean): string {
   let str = String(value);
   // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on string cells
@@ -122,8 +190,11 @@ export function buildMonthCsvContent(
     "Monthly Rent (INR)",
     "Expected Total (INR)",
     "Rent Paid",
+    "Rent Audit",
     "Electricity Paid",
+    "Electricity Audit",
     "Maintenance Paid",
+    "Maintenance Audit",
     "Collected Amount (INR)",
     "Outstanding (INR)",
     "Overall Status",
@@ -153,8 +224,17 @@ export function buildMonthCsvContent(
       inv.rentAmount,
       expected,
       inv.rentPaid ? "Yes" : "No",
+      inv.rentPaid
+        ? formatPaymentAuditLabel(inv.rentPaidAt, inv.rentPaymentMode) ?? "Legacy"
+        : "",
       inv.electricityPaid ? "Yes" : "No",
+      inv.electricityPaid
+        ? formatPaymentAuditLabel(inv.electricityPaidAt, inv.electricityPaymentMode) ?? "Legacy"
+        : "",
       inv.maintenancePaid ? "Yes" : "No",
+      inv.maintenancePaid
+        ? formatPaymentAuditLabel(inv.maintenancePaidAt, inv.maintenancePaymentMode) ?? "Legacy"
+        : "",
       collected,
       outstanding,
       status,
@@ -194,6 +274,9 @@ export function buildMonthCsvContent(
     totals.utility,
     totals.rent,
     totals.expected,
+    "",
+    "",
+    "",
     "",
     "",
     "",

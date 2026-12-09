@@ -51,6 +51,7 @@ export interface TenantPaymentSummary {
   type: Invoice["type"];
   businessName: string;
   tenantName: string;
+  phone?: string;
   spaceStatus: SpaceStatus | "Unknown";
   monthsCount: number;
   latestMonth: string;
@@ -196,6 +197,7 @@ export function buildTenantPaymentSummaries(options: {
       type: latest.type,
       businessName: latest.businessName,
       tenantName: latest.tenantName,
+      phone: space?.phone,
       spaceStatus: space?.status ?? "Unknown",
       monthsCount: sorted.length,
       latestMonth: latest.billingMonth,

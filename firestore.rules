@@ -50,6 +50,7 @@ rules_version = '2';
 //   - shop: string (required, 1..50 chars)
 //   - businessName: string (required, 0..150 chars)
 //   - name: string (required, 0..150 chars)
+//   - phone: string (optional, 0..24 chars)
 //   - monthlyRent: number (required, >= 0)
 //   - startDate: string (optional, 0..32 chars; allows empty string)
 //   - endDate: string (optional, 0..32 chars; allows empty string)
@@ -85,8 +86,14 @@ rules_version = '2';
 //   - maintenance: number (required, >= 0)
 //   - totalDue: number (required, >= 0)
 //   - rentPaid: bool (required)
+//   - rentPaidAt: number (optional, epoch ms >= 0)
+//   - rentPaymentMode: string (optional, in ['UPI', 'Cash', 'Bank', 'Cheque'])
 //   - electricityPaid: bool (required)
+//   - electricityPaidAt: number (optional, epoch ms >= 0)
+//   - electricityPaymentMode: string (optional, in ['UPI', 'Cash', 'Bank', 'Cheque'])
 //   - maintenancePaid: bool (required)
+//   - maintenancePaidAt: number (optional, epoch ms >= 0)
+//   - maintenancePaymentMode: string (optional, in ['UPI', 'Cash', 'Bank', 'Cheque'])
 //   - createdAt: number (required, immutable, epoch ms >= 0)
 //   - updatedAt: number (required, epoch ms >= 0)
 //
@@ -180,6 +187,10 @@ service cloud.firestore {
       return val is string && val.matches("^\\d{4}-(0[1-9]|1[0-2])$");
     }
 
+    function isValidOptionalPaymentMode(data, field) {
+      return !(field in data) || (data[field] is string && data[field] in ['UPI', 'Cash', 'Bank', 'Cheque']);
+    }
+
     // ===============================================================
     // Domain Validators (Used in BOTH create and update)
     // ===============================================================
@@ -220,7 +231,7 @@ service cloud.firestore {
     function isValidSpace(data) {
       return hasOnlyAllowedFields([
           'landlordId', 'propertyId', 'type', 'shop', 'businessName', 'name',
-          'monthlyRent', 'startDate', 'endDate', 'lastReading', 'status',
+          'phone', 'monthlyRent', 'startDate', 'endDate', 'lastReading', 'status',
           'createdAt', 'updatedAt'
         ])
         && hasRequiredFields([
@@ -233,6 +244,7 @@ service cloud.firestore {
         && isValidString(data.shop, 1, 50)
         && isValidString(data.businessName, 0, 150)
         && isValidString(data.name, 0, 150)
+        && isValidOptionalString(data, 'phone', 0, 24)
         && isNonNegativeNumber(data.monthlyRent, 1000000000)
         && isValidOptionalString(data, 'startDate', 0, 32)
         && isValidOptionalString(data, 'endDate', 0, 32)
@@ -249,7 +261,9 @@ service cloud.firestore {
           'masterConsumption', 'activeSpacesCount', 'totalSubUnits', 'perUnitRate',
           'prevReading', 'currReading', 'prevReadingOverridden', 'unitsConsumed',
           'unitCost', 'fixedCost', 'maintenance', 'totalDue',
-          'rentPaid', 'electricityPaid', 'maintenancePaid',
+          'rentPaid', 'rentPaidAt', 'rentPaymentMode',
+          'electricityPaid', 'electricityPaidAt', 'electricityPaymentMode',
+          'maintenancePaid', 'maintenancePaidAt', 'maintenancePaymentMode',
           'createdAt', 'updatedAt'
         ])
         && hasRequiredFields([
@@ -285,8 +299,14 @@ service cloud.firestore {
         && isNonNegativeNumber(data.maintenance, 1000000000)
         && isNonNegativeNumber(data.totalDue, 1000000000)
         && data.rentPaid is bool
+        && isValidOptionalEpochMs(data, 'rentPaidAt')
+        && isValidOptionalPaymentMode(data, 'rentPaymentMode')
         && data.electricityPaid is bool
+        && isValidOptionalEpochMs(data, 'electricityPaidAt')
+        && isValidOptionalPaymentMode(data, 'electricityPaymentMode')
         && data.maintenancePaid is bool
+        && isValidOptionalEpochMs(data, 'maintenancePaidAt')
+        && isValidOptionalPaymentMode(data, 'maintenancePaymentMode')
         && isValidEpochMs(data.createdAt)
         && isValidEpochMs(data.updatedAt);
     }

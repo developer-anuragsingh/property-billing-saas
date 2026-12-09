@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   buildMonthCsvContent,
   buildTenantUtilityReminder,
+  buildWhatsAppDeepLink,
+  formatPaymentAuditLabel,
+  formatPaymentAuditTooltip,
+  normalizeWhatsAppPhone,
   toTenantPdfInvoiceData,
 } from "../export-utils";
 import type { Invoice } from "@/types/billing";
@@ -81,5 +85,36 @@ describe("export-utils", () => {
 
     expect(csv).toContain("'=CMD|'/C calc'!A0");
     expect(csv).toContain("'+SUM(A1:A2)");
+  });
+
+  it("normalizes Indian and international phone numbers for WhatsApp deep links", () => {
+    expect(normalizeWhatsAppPhone("9876543210")).toBe("919876543210");
+    expect(normalizeWhatsAppPhone("098765 43210")).toBe("919876543210");
+    expect(normalizeWhatsAppPhone("+91 98765-43210")).toBe("919876543210");
+    expect(normalizeWhatsAppPhone("+1 (415) 555-2671")).toBe("14155552671");
+    expect(normalizeWhatsAppPhone("12345")).toBeNull();
+    expect(normalizeWhatsAppPhone("")).toBeNull();
+
+    const link = buildWhatsAppDeepLink("9876543210", "Due: ₹6,500");
+    expect(link).toContain("https://wa.me/919876543210?text=");
+    expect(buildWhatsAppDeepLink("", "Due: ₹6,500")).toBeNull();
+  });
+
+  it("formats payment audit labels, tooltips, and includes audit columns in CSV", () => {
+    const ts = new Date("2026-12-09T10:30:00Z").getTime();
+    const label = formatPaymentAuditLabel(ts, "UPI");
+    expect(label).toContain("UPI");
+
+    expect(formatPaymentAuditTooltip("Rent", false)).toContain("mark Rent as Paid");
+    expect(formatPaymentAuditTooltip("Rent", true, ts, "Bank")).toContain("via Bank");
+
+    const auditedInvoice: Invoice = {
+      ...sampleInvoice,
+      rentPaidAt: ts,
+      rentPaymentMode: "UPI",
+    };
+    const csv = buildMonthCsvContent("Sunrise Plaza", "2026-11", [auditedInvoice]);
+    expect(csv).toContain("Rent Audit");
+    expect(csv).toContain("UPI");
   });
 });

@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { getPaymentStatus } from "@/lib/billing-math";
+import { formatPaymentAuditTooltip } from "@/lib/export-utils";
 import type { Invoice, PaymentStatus } from "@/types/billing";
 
 interface CollectionSummaryMatrixProps {
@@ -55,11 +56,13 @@ function MatrixCheckChip({
   paid,
   busy,
   label,
+  auditTitle,
   onClick,
 }: {
   paid: boolean;
   busy: boolean;
   label: string;
+  auditTitle?: string;
   onClick?: () => void;
 }) {
   return (
@@ -67,7 +70,10 @@ function MatrixCheckChip({
       type="button"
       disabled={!onClick || busy}
       onClick={onClick}
-      title={`${label}: ${paid ? "Paid (click to mark pending)" : "Pending (click to mark paid)"}`}
+      title={
+        auditTitle ??
+        `${label}: ${paid ? "Paid (click to mark pending)" : "Pending (click to mark paid)"}`
+      }
       className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-all ${
         onClick ? "cursor-pointer hover:scale-105" : "cursor-default"
       } ${
@@ -203,6 +209,12 @@ export function CollectionSummaryMatrix({
                       paid={inv.rentPaid}
                       busy={togglingKey === `${inv.id}-rentPaid`}
                       label="Rent"
+                      auditTitle={formatPaymentAuditTooltip(
+                        "Rent",
+                        inv.rentPaid,
+                        inv.rentPaidAt,
+                        inv.rentPaymentMode
+                      )}
                       onClick={
                         onTogglePayment
                           ? () => onTogglePayment(inv.id, "rentPaid", !inv.rentPaid)
@@ -215,6 +227,12 @@ export function CollectionSummaryMatrix({
                       paid={inv.electricityPaid}
                       busy={togglingKey === `${inv.id}-electricityPaid`}
                       label="Electricity"
+                      auditTitle={formatPaymentAuditTooltip(
+                        "Electricity",
+                        inv.electricityPaid,
+                        inv.electricityPaidAt,
+                        inv.electricityPaymentMode
+                      )}
                       onClick={
                         onTogglePayment
                           ? () =>
@@ -232,6 +250,12 @@ export function CollectionSummaryMatrix({
                       paid={inv.maintenancePaid}
                       busy={togglingKey === `${inv.id}-maintenancePaid`}
                       label="Maintenance"
+                      auditTitle={formatPaymentAuditTooltip(
+                        "Maintenance",
+                        inv.maintenancePaid,
+                        inv.maintenancePaidAt,
+                        inv.maintenancePaymentMode
+                      )}
                       onClick={
                         onTogglePayment
                           ? () =>

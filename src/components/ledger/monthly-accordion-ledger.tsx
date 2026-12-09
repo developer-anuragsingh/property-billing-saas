@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { m } from "motion/react";
 import {
   Check,
@@ -12,9 +12,11 @@ import {
   LayoutGrid,
   Loader2,
   Lock,
+  MessageCircle,
   Search,
   Table2,
   Trash2,
+  Wallet,
   X,
 } from "lucide-react";
 import {
@@ -36,6 +38,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
@@ -46,7 +55,7 @@ import {
 import { SPRING_PILL } from "@/components/motion/motion-provider";
 import { usePrivacy } from "@/components/privacy/privacy-provider";
 import { useToast } from "@/components/ui/toast-provider";
-import { HoverTip } from "@/components/ui/tooltip";
+import { HoverTip, InfoHint } from "@/components/ui/tooltip";
 import {
   CollectionSummaryMatrix,
   StatusDotBadge,
@@ -64,17 +73,27 @@ import {
 import { useCursorTorch } from "@/lib/use-scroll-spotlight";
 import {
   buildTenantUtilityReminder,
+  buildWhatsAppDeepLink,
   downloadMonthCsv,
+  formatPaymentAuditLabel,
+  formatPaymentAuditTooltip,
 } from "@/lib/export-utils";
-import type { Invoice } from "@/types/billing";
+import {
+  PAYMENT_MODES,
+  type Invoice,
+  type PaymentMode,
+  type Space,
+} from "@/types/billing";
 
 interface MonthlyAccordionLedgerProps {
   propertyName: string;
+  spaces?: Space[];
   groupedMonths: Array<{ billingMonth: string; invoices: Invoice[] }>;
   onTogglePayment: (
     invoiceId: string,
     field: "rentPaid" | "electricityPaid" | "maintenancePaid",
-    value: boolean
+    value: boolean,
+    paymentMode?: PaymentMode
   ) => Promise<void>;
   onVoidLatestMonth: (billingMonth: string, invoices: Invoice[]) => Promise<void>;
 }
@@ -84,6 +103,7 @@ type ViewMode = "cards" | "table" | "matrix";
 
 export function MonthlyAccordionLedger({
   propertyName,
+  spaces = [],
   groupedMonths,
   onTogglePayment,
   onVoidLatestMonth,
@@ -93,6 +113,7 @@ export function MonthlyAccordionLedger({
   const { onPointerMove, onPointerLeave } = useCursorTorch();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [viewMode, setViewMode] = useState<ViewMode>("cards");
@@ -101,6 +122,11 @@ export function MonthlyAccordionLedger({
     invoices: Invoice[];
   } | null>(null);
   const [voiding, setVoiding] = useState(false);
+
+  const phoneBySpaceId = useMemo(
+    () => new Map(spaces.map((s) => [s.id, s.phone ?? ""])),
+    [spaces]
+  );
 
   if (groupedMonths.length === 0) {
     return (
@@ -163,7 +189,7 @@ export function MonthlyAccordionLedger({
     const key = `${invoiceId}-${field}`;
     setTogglingKey(key);
     try {
-      await onTogglePayment(invoiceId, field, nextVal);
+      await onTogglePayment(invoiceId, field, nextVal, paymentMode);
     } catch (err) {
       toast(
         err instanceof Error ? err.message : "Failed to update payment status.",
@@ -271,8 +297,33 @@ export function MonthlyAccordionLedger({
           </div>
         </div>
 
-        {/* Option A: 3-Tab Segmented View (Cards | Table | Audit Matrix) */}
-        <div className="grid grid-cols-3 sm:inline-flex shrink-0 rounded-lg border border-border/60 bg-muted/60 p-0.5 text-xs">
+        {/* Option A: 3-Tab Segmented View + Payment Mode Selector */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1.5">
+            <HoverTip text="Mode recorded whenever you mark Rent, Electricity, or Maintenance as Paid">
+              <Select
+                value={paymentMode}
+                onValueChange={(v) => v && setPaymentMode(v as PaymentMode)}
+              >
+                <SelectTrigger className="h-8 w-28 text-xs bg-background/80">
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <Wallet className="h-3.5 w-3.5 text-primary shrink-0" />
+                    <SelectValue>{paymentMode}</SelectValue>
+                  </span>
+                </SelectTrigger>
+                <SelectContent>
+                  {PAYMENT_MODES.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {m}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </HoverTip>
+            <InfoHint text="Payment mode stamped automatically when marking a bill Paid" />
+          </div>
+
+          <div className="grid grid-cols-3 sm:inline-flex shrink-0 rounded-lg border border-border/60 bg-muted/60 p-0.5 text-xs">
           {(
             [
               {
@@ -320,6 +371,7 @@ export function MonthlyAccordionLedger({
               </HoverTip>
             );
           })}
+          </div>
         </div>
       </div>
 
@@ -521,6 +573,10 @@ export function MonthlyAccordionLedger({
                       <TableBody>
                         {filteredInvoices.map((inv) => {
                           const status = getPaymentStatus(inv);
+                          const waHref = buildWhatsAppDeepLink(
+                            phoneBySpaceId.get(inv.spaceId),
+                            buildTenantUtilityReminder(inv, propertyName)
+                          );
                           return (
                             <TableRow key={inv.id}>
                               <TableCell>
@@ -542,26 +598,35 @@ export function MonthlyAccordionLedger({
                               </TableCell>
                               {(
                                 [
-                                  ["rentPaid", inv.rentPaid],
-                                  ["electricityPaid", inv.electricityPaid],
-                                  ["maintenancePaid", inv.maintenancePaid],
+                                  ["rentPaid", "Rent", inv.rentPaid, inv.rentPaidAt, inv.rentPaymentMode],
+                                  ["electricityPaid", "Electricity", inv.electricityPaid, inv.electricityPaidAt, inv.electricityPaymentMode],
+                                  ["maintenancePaid", "Maintenance", inv.maintenancePaid, inv.maintenancePaidAt, inv.maintenancePaymentMode],
                                 ] as const
-                              ).map(([field, active]) => (
+                              ).map(([field, label, active, paidAt, mode]) => (
                                 <TableCell key={field} className="text-center">
-                                  <button
-                                    type="button"
-                                    disabled={togglingKey === `${inv.id}-${field}`}
-                                    onClick={() =>
-                                      handleToggle(inv.id, field, !active)
-                                    }
-                                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors ${
-                                      active
-                                        ? "bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
-                                        : "bg-muted/50 text-muted-foreground border-border hover:text-foreground"
-                                    }`}
+                                  <HoverTip
+                                    text={formatPaymentAuditTooltip(
+                                      label,
+                                      active,
+                                      paidAt,
+                                      mode
+                                    )}
                                   >
-                                    {active ? "Paid" : "Due"}
-                                  </button>
+                                    <button
+                                      type="button"
+                                      disabled={togglingKey === `${inv.id}-${field}`}
+                                      onClick={() =>
+                                        handleToggle(inv.id, field, !active)
+                                      }
+                                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors ${
+                                        active
+                                          ? "bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
+                                          : "bg-muted/50 text-muted-foreground border-border hover:text-foreground"
+                                      }`}
+                                    >
+                                      {active ? "Paid" : "Due"}
+                                    </button>
+                                  </HoverTip>
                                 </TableCell>
                               ))}
                               <TableCell className="text-right">
@@ -569,6 +634,19 @@ export function MonthlyAccordionLedger({
                               </TableCell>
                               <TableCell className="text-right">
                                 <div className="inline-flex items-center gap-1">
+                                  {waHref && (
+                                    <HoverTip text="Send utility bill directly on WhatsApp">
+                                      <a
+                                        href={waHref}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label={`Send WhatsApp reminder to #${inv.shop}`}
+                                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-tone-collected hover:bg-tone-collected-accent/15 transition-colors"
+                                      >
+                                        <MessageCircle className="h-3.5 w-3.5" />
+                                      </a>
+                                    </HoverTip>
+                                  )}
                                   <Button
                                     type="button"
                                     variant="ghost"
@@ -607,6 +685,42 @@ export function MonthlyAccordionLedger({
                       const electricAmount = getInvoiceElectricityAmount(inv);
                       const utilityPaid =
                         inv.electricityPaid && inv.maintenancePaid;
+                      const waHref = buildWhatsAppDeepLink(
+                        phoneBySpaceId.get(inv.spaceId),
+                        buildTenantUtilityReminder(inv, propertyName)
+                      );
+                      const auditItems = [
+                        inv.rentPaid
+                          ? {
+                              label: "Rent",
+                              text: formatPaymentAuditLabel(
+                                inv.rentPaidAt,
+                                inv.rentPaymentMode
+                              ),
+                            }
+                          : null,
+                        inv.electricityPaid
+                          ? {
+                              label: "Elec",
+                              text: formatPaymentAuditLabel(
+                                inv.electricityPaidAt,
+                                inv.electricityPaymentMode
+                              ),
+                            }
+                          : null,
+                        inv.maintenancePaid
+                          ? {
+                              label: "Maint",
+                              text: formatPaymentAuditLabel(
+                                inv.maintenancePaidAt,
+                                inv.maintenancePaymentMode
+                              ),
+                            }
+                          : null,
+                      ].filter(
+                        (x): x is { label: string; text: string } =>
+                          Boolean(x?.text)
+                      );
 
                       return (
                         <Card
@@ -724,59 +838,108 @@ export function MonthlyAccordionLedger({
                               <div className="grid grid-cols-3 gap-1.5">
                                 {(
                                   [
-                                    ["rentPaid", "Rent", inv.rentPaid],
+                                    ["rentPaid", "Rent", inv.rentPaid, inv.rentPaidAt, inv.rentPaymentMode],
                                     [
                                       "electricityPaid",
                                       "Electric",
                                       inv.electricityPaid,
+                                      inv.electricityPaidAt,
+                                      inv.electricityPaymentMode,
                                     ],
                                     [
                                       "maintenancePaid",
                                       "Maint.",
                                       inv.maintenancePaid,
+                                      inv.maintenancePaidAt,
+                                      inv.maintenancePaymentMode,
                                     ],
                                   ] as const
-                                ).map(([field, label, active]) => {
+                                ).map(([field, label, active, paidAt, mode]) => {
                                   const isBusy =
                                     togglingKey === `${inv.id}-${field}`;
                                   return (
-                                    <m.button
+                                    <HoverTip
                                       key={field}
-                                      type="button"
-                                      whileTap={{ scale: 0.95 }}
-                                      disabled={isBusy}
-                                      onClick={() =>
-                                        handleToggle(inv.id, field, !active)
-                                      }
-                                      className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
-                                        active
-                                          ? "bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
-                                          : "bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/60"
-                                      }`}
-                                    >
-                                      {isBusy ? (
-                                        <Loader2 className="h-3 w-3 animate-spin" />
-                                      ) : (
-                                        active && <Check className="h-3 w-3" />
+                                      className="w-full"
+                                      text={formatPaymentAuditTooltip(
+                                        label,
+                                        active,
+                                        paidAt,
+                                        mode
                                       )}
-                                      {label}
-                                    </m.button>
+                                    >
+                                      <m.button
+                                        type="button"
+                                        whileTap={{ scale: 0.95 }}
+                                        disabled={isBusy}
+                                        onClick={() =>
+                                          handleToggle(inv.id, field, !active)
+                                        }
+                                        className={`w-full inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                                          active
+                                            ? "bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
+                                            : "bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/60"
+                                        }`}
+                                      >
+                                        {isBusy ? (
+                                          <Loader2 className="h-3 w-3 animate-spin" />
+                                        ) : (
+                                          active && <Check className="h-3 w-3" />
+                                        )}
+                                        {label}
+                                      </m.button>
+                                    </HoverTip>
                                   );
                                 })}
                               </div>
+
+                              {auditItems.length > 0 && (
+                                <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[10px] text-muted-foreground tabular-nums">
+                                  {auditItems.map((a) => (
+                                    <span key={a.label}>
+                                      <span className="font-semibold text-tone-collected">
+                                        {a.label}:
+                                      </span>{" "}
+                                      {a.text}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                             </div>
 
-                            <div className="flex items-center gap-2 pt-2.5 border-t border-border/60">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
+                            <div className="flex items-center gap-1.5 pt-2.5 border-t border-border/60">
+                              {waHref && (
+                                <HoverTip text="Send pre-filled utility bill on WhatsApp">
+                                  <a
+                                    href={waHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-tone-collected-accent/35 bg-tone-collected-accent/12 px-2.5 text-xs font-semibold text-tone-collected hover:bg-tone-collected-accent/20 transition-colors shrink-0"
+                                  >
+                                    <MessageCircle className="h-3.5 w-3.5" />
+                                    <span>WhatsApp</span>
+                                  </a>
+                                </HoverTip>
+                              )}
+                              <HoverTip
                                 className="flex-1"
-                                onClick={() => handleCopyReminder(inv)}
+                                text={
+                                  waHref
+                                    ? "Copy utility bill text to clipboard"
+                                    : "Copy bill text (add phone in Spaces for 1-click WhatsApp)"
+                                }
                               >
-                                <Copy className="mr-1.5 h-3.5 w-3.5" />
-                                Copy Reminder
-                              </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="w-full"
+                                  onClick={() => handleCopyReminder(inv)}
+                                >
+                                  <Copy className="mr-1.5 h-3.5 w-3.5" />
+                                  {waHref ? "Copy" : "Copy Reminder"}
+                                </Button>
+                              </HoverTip>
                               <Button
                                 type="button"
                                 variant="default"
