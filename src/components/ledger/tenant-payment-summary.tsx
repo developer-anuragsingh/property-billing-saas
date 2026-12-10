@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState } from "react";
 import { AnimatePresence, m } from "motion/react";
 import {
   ArrowUpDown,
@@ -48,7 +48,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast-provider";
-import { useCursorTorch, useScrollSpotlight } from "@/lib/use-scroll-spotlight";
 import {
   formatMonthLabel,
   getInvoiceElectricityAmount,
@@ -172,8 +171,6 @@ export function TenantPaymentSummaryView({
 }: TenantPaymentSummaryViewProps) {
   const { maskINR } = usePrivacy();
   const { toast } = useToast();
-  const { setCardRef, setMeshRef } = useScrollSpotlight(4, 280);
-  const { onPointerMove, onPointerLeave } = useCursorTorch();
 
   const [timeRange, setTimeRange] = useState<SummaryTimeRange>("6m");
   const [componentFilter, setComponentFilter] =
@@ -544,46 +541,18 @@ export function TenantPaymentSummaryView({
       {/* 4 Theme-Aware Component Summary Cards with Combo 1 + Cursor Torch */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* 1. Monthly Rent */}
-        <Card
-          ref={setCardRef(0)}
-          onPointerMove={onPointerMove}
-          onPointerLeave={onPointerLeave}
-          style={
-            {
-              "--glow": "var(--primary)",
-              "--torch-color": "var(--primary)",
-            } as CSSProperties
-          }
-          className="edge-spotlight cursor-torch relative overflow-hidden hover:border-primary/45 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-1"
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/15 blur-2xl"
-          />
-          <div
-            ref={setMeshRef(0)}
-            aria-hidden="true"
-            className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-24 w-36 text-primary opacity-40"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
-            style={{
-              background:
-                "linear-gradient(90deg, transparent calc(var(--beam-center, 88%) - 26%), var(--primary) var(--beam-center, 88%), transparent calc(var(--beam-center, 88%) + 20%))",
-            }}
-          />
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between pb-1.5">
-            <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <IndianRupee className="h-3.5 w-3.5 text-primary" />
-              <span>Monthly Rent ({activeRangeMeta.shortLabel})</span>
+        <Card className="hover:border-primary/35 hover:shadow-[var(--card-shadow-hover)]">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5">
+            <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground min-w-0">
+              <IndianRupee className="h-3.5 w-3.5 shrink-0 text-primary" />
+              <span className="truncate whitespace-nowrap">Monthly Rent ({activeRangeMeta.shortLabel})</span>
               <InfoHint text="Total rent collected vs pending across the selected timeframe." />
             </CardTitle>
-            <span className="rounded-full bg-tone-collected-accent/12 px-2 py-0.5 text-[10px] font-semibold text-tone-collected tabular-nums">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-tone-collected-accent/12 px-2 py-0.5 text-[10px] font-semibold text-tone-collected tabular-nums">
               {rentPct}%
             </span>
           </CardHeader>
-          <CardContent className="relative z-10 space-y-1.5">
+          <CardContent className="space-y-1.5">
             <div className="text-2xl font-semibold tracking-tight text-tone-collected tabular-nums leading-none">
               <AnimatedINR value={totals.rent.paidAmount} />
             </div>
@@ -599,46 +568,18 @@ export function TenantPaymentSummaryView({
         </Card>
 
         {/* 2. Electricity Bill */}
-        <Card
-          ref={setCardRef(1)}
-          onPointerMove={onPointerMove}
-          onPointerLeave={onPointerLeave}
-          style={
-            {
-              "--glow": "var(--tone-collected-accent)",
-              "--torch-color": "var(--tone-collected-accent)",
-            } as CSSProperties
-          }
-          className="edge-spotlight cursor-torch relative overflow-hidden hover:border-tone-collected-accent/45 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-1"
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-tone-collected-accent/15 blur-2xl"
-          />
-          <div
-            ref={setMeshRef(1)}
-            aria-hidden="true"
-            className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-24 w-36 text-tone-collected-accent opacity-40"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
-            style={{
-              background:
-                "linear-gradient(90deg, transparent calc(var(--beam-center, 88%) - 26%), var(--tone-collected-accent) var(--beam-center, 88%), transparent calc(var(--beam-center, 88%) + 20%))",
-            }}
-          />
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between pb-1.5">
-            <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <Zap className="h-3.5 w-3.5 text-primary" />
-              <span>Electricity Bill ({activeRangeMeta.shortLabel})</span>
+        <Card className="hover:border-tone-collected-accent/35 hover:shadow-[var(--card-shadow-hover)]">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5">
+            <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground min-w-0">
+              <Zap className="h-3.5 w-3.5 shrink-0 text-primary" />
+              <span className="truncate whitespace-nowrap">Electricity Bill ({activeRangeMeta.shortLabel})</span>
               <InfoHint text="Total electricity charges collected vs pending across the timeframe." />
             </CardTitle>
-            <span className="rounded-full bg-tone-collected-accent/12 px-2 py-0.5 text-[10px] font-semibold text-tone-collected tabular-nums">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-tone-collected-accent/12 px-2 py-0.5 text-[10px] font-semibold text-tone-collected tabular-nums">
               {elecPct}%
             </span>
           </CardHeader>
-          <CardContent className="relative z-10 space-y-1.5">
+          <CardContent className="space-y-1.5">
             <div className="text-2xl font-semibold tracking-tight text-tone-collected tabular-nums leading-none">
               <AnimatedINR value={totals.electricity.paidAmount} />
             </div>
@@ -655,46 +596,18 @@ export function TenantPaymentSummaryView({
         </Card>
 
         {/* 3. Maintenance Charges */}
-        <Card
-          ref={setCardRef(2)}
-          onPointerMove={onPointerMove}
-          onPointerLeave={onPointerLeave}
-          style={
-            {
-              "--glow": "var(--tone-outstanding-accent)",
-              "--torch-color": "var(--tone-outstanding-accent)",
-            } as CSSProperties
-          }
-          className="edge-spotlight cursor-torch relative overflow-hidden hover:border-tone-outstanding-accent/45 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-1"
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-tone-outstanding-accent/15 blur-2xl"
-          />
-          <div
-            ref={setMeshRef(2)}
-            aria-hidden="true"
-            className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-24 w-36 text-tone-outstanding-accent opacity-40"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
-            style={{
-              background:
-                "linear-gradient(90deg, transparent calc(var(--beam-center, 88%) - 26%), var(--tone-outstanding-accent) var(--beam-center, 88%), transparent calc(var(--beam-center, 88%) + 20%))",
-            }}
-          />
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between pb-1.5">
-            <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <Wrench className="h-3.5 w-3.5 text-primary" />
-              <span>Maintenance ({activeRangeMeta.shortLabel})</span>
+        <Card className="hover:border-tone-outstanding-accent/35 hover:shadow-[var(--card-shadow-hover)]">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5">
+            <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground min-w-0">
+              <Wrench className="h-3.5 w-3.5 shrink-0 text-primary" />
+              <span className="truncate whitespace-nowrap">Maintenance ({activeRangeMeta.shortLabel})</span>
               <InfoHint text="Total maintenance charges collected vs pending across the timeframe." />
             </CardTitle>
-            <span className="rounded-full bg-tone-collected-accent/12 px-2 py-0.5 text-[10px] font-semibold text-tone-collected tabular-nums">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-tone-collected-accent/12 px-2 py-0.5 text-[10px] font-semibold text-tone-collected tabular-nums">
               {maintPct}%
             </span>
           </CardHeader>
-          <CardContent className="relative z-10 space-y-1.5">
+          <CardContent className="space-y-1.5">
             <div className="text-2xl font-semibold tracking-tight text-tone-collected tabular-nums leading-none">
               <AnimatedINR value={totals.maintenance.paidAmount} />
             </div>
@@ -711,46 +624,18 @@ export function TenantPaymentSummaryView({
         </Card>
 
         {/* 4. Overall Tenant Clearance */}
-        <Card
-          ref={setCardRef(3)}
-          onPointerMove={onPointerMove}
-          onPointerLeave={onPointerLeave}
-          style={
-            {
-              "--glow": "var(--primary)",
-              "--torch-color": "var(--primary)",
-            } as CSSProperties
-          }
-          className="edge-spotlight cursor-torch relative overflow-hidden hover:border-primary/45 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-1"
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/15 blur-2xl"
-          />
-          <div
-            ref={setMeshRef(3)}
-            aria-hidden="true"
-            className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-24 w-36 text-primary opacity-40"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
-            style={{
-              background:
-                "linear-gradient(90deg, transparent calc(var(--beam-center, 88%) - 26%), var(--primary) var(--beam-center, 88%), transparent calc(var(--beam-center, 88%) + 20%))",
-            }}
-          />
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between pb-1.5">
-            <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
-              <span>Tenants Cleared</span>
+        <Card className="hover:border-primary/35 hover:shadow-[var(--card-shadow-hover)]">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5">
+            <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground min-w-0">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary" />
+              <span className="truncate whitespace-nowrap">Tenants Cleared</span>
               <InfoHint text="Tenants who have paid all rent, electricity, and maintenance bills." />
             </CardTitle>
-            <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
+            <span className="shrink-0 whitespace-nowrap text-[11px] font-mono text-muted-foreground tabular-nums">
               {totals.totalInvoices} bill{totals.totalInvoices === 1 ? "" : "s"}
             </span>
           </CardHeader>
-          <CardContent className="relative z-10 space-y-1.5">
+          <CardContent className="space-y-1.5">
             <div className="text-2xl font-semibold tracking-tight tabular-nums leading-none">
               {totals.clearedTenants} / {totals.totalTenants}
             </div>

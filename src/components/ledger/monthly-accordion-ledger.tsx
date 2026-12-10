@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState } from "react";
 import { m } from "motion/react";
 import {
   ArrowRightLeft,
@@ -74,7 +74,6 @@ import {
   getInvoiceRemainingUtilityDue,
   getPaymentStatus,
 } from "@/lib/billing-math";
-import { useCursorTorch } from "@/lib/use-scroll-spotlight";
 import {
   buildTenantUtilityReminder,
   downloadMonthCsv,
@@ -125,7 +124,6 @@ export function MonthlyAccordionLedger({
 }: MonthlyAccordionLedgerProps) {
   const { toast } = useToast();
   const { maskINR } = usePrivacy();
-  const { onPointerMove, onPointerLeave } = useCursorTorch();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI");
@@ -865,17 +863,7 @@ export function MonthlyAccordionLedger({
                       return (
                         <Card
                           key={inv.id}
-                          onPointerMove={onPointerMove}
-                          onPointerLeave={onPointerLeave}
-                          style={
-                            {
-                              "--torch-color":
-                                status === "Fully Cleared"
-                                  ? "var(--tone-collected-accent)"
-                                  : "var(--primary)",
-                            } as CSSProperties
-                          }
-                          className="cursor-torch relative overflow-hidden flex flex-col justify-between hover:border-primary/40 hover:shadow-[var(--card-shadow-hover)] hover:-translate-y-1"
+                          className="flex flex-col justify-between hover:border-primary/35 hover:shadow-[var(--card-shadow-hover)]"
                         >
                           <CardHeader className="pb-2">
                             <div className="flex items-start justify-between gap-2">

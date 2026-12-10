@@ -1049,7 +1049,6 @@ function DashboardWorkspace() {
                   <Button
                     type="button"
                     size="sm"
-                    className="cta-sheen"
                     onClick={() => setBillDialogOpen(true)}
                   >
                     <Receipt className="mr-1.5 h-4 w-4" />

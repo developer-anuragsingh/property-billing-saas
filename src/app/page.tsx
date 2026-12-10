@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { type CSSProperties } from "react";
 import { m } from "motion/react";
 import {
   ArrowRight,
@@ -28,20 +27,6 @@ import { SILK_EASE } from "@/components/motion/motion-provider";
 import { useTheme } from "@/components/theme/theme-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useCursorTorch, useScrollSpotlight } from "@/lib/use-scroll-spotlight";
-
-const BACKDROP_STREAMS = [
-  { left: "6%", height: "110px", duration: "7.8s", delay: "0s" },
-  { left: "15%", height: "155px", duration: "9.4s", delay: "-3.1s" },
-  { left: "24%", height: "95px", duration: "6.9s", delay: "-1.2s" },
-  { left: "34%", height: "145px", duration: "8.6s", delay: "-4.8s" },
-  { left: "46%", height: "120px", duration: "7.4s", delay: "-2.3s" },
-  { left: "58%", height: "170px", duration: "10.2s", delay: "-5.5s" },
-  { left: "69%", height: "105px", duration: "7.1s", delay: "-0.7s" },
-  { left: "79%", height: "150px", duration: "9.1s", delay: "-3.9s" },
-  { left: "88%", height: "125px", duration: "8.2s", delay: "-1.9s" },
-  { left: "95%", height: "95px", duration: "6.7s", delay: "-4.4s" },
-];
 
 const FEATURE_CARDS = [
   {
@@ -112,38 +97,20 @@ const WORKFLOW_STEPS = [
 ] as const;
 
 export default function HomePage() {
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const { resolvedColorScheme, toggleColorScheme } = useTheme();
-  const { onPointerMove, onPointerLeave } = useCursorTorch();
-  const { setCardRef, setMeshRef } = useScrollSpotlight(6, 260);
 
   const primaryHref = user ? "/dashboard" : "/login";
   const primaryLabel = user ? "Open Dashboard" : "Sign In to Workspace";
 
   return (
     <div className="min-h-screen bg-background text-foreground relative overflow-x-hidden">
-      {/* Battery-friendly subtle ambient backdrop streaks + grid */}
+      {/* Subtle architectural grid backdrop */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
       >
-        <div className="lp-grid absolute inset-0 opacity-65" />
-        <div className="absolute -top-32 right-[12%] h-96 w-96 rounded-full bg-primary/14 blur-3xl" />
-        <div className="absolute top-[42%] -left-24 h-80 w-80 rounded-full bg-tone-collected-accent/10 blur-3xl" />
-        {BACKDROP_STREAMS.map((s, idx) => (
-          <span
-            key={idx}
-            className="backdrop-stream absolute top-0 w-px bg-gradient-to-b from-transparent via-primary/40 to-transparent"
-            style={
-              {
-                left: s.left,
-                height: s.height,
-                "--stream-duration": s.duration,
-                "--stream-delay": s.delay,
-              } as CSSProperties
-            }
-          />
-        ))}
+        <div className="lp-grid absolute inset-0 opacity-45" />
       </div>
 
       {/* Sticky Glass Navbar */}
@@ -196,8 +163,8 @@ export default function HomePage() {
             </Button>
 
             <Link href={primaryHref}>
-              <Button size="sm" className="cta-sheen group">
-                <span>{loading ? "Loading..." : user ? "Dashboard" : "Sign In"}</span>
+              <Button size="sm" className="group">
+                <span>{user ? "Dashboard" : "Sign In"}</span>
                 <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Button>
             </Link>
@@ -238,7 +205,7 @@ export default function HomePage() {
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link href={primaryHref}>
-                <Button size="lg" className="cta-sheen group h-11 px-6 text-sm font-semibold">
+                <Button size="lg" className="group h-11 px-6 text-sm font-semibold shadow-sm">
                   <span>{primaryLabel}</span>
                   <ArrowRight className="ml-2 h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                 </Button>
@@ -273,30 +240,17 @@ export default function HomePage() {
             </div>
           </m.div>
 
-          {/* Right Hero Visual: 3-Layer Floating Architecture Stack */}
+          {/* Right Hero Visual: Clean 3-Layer Architecture Stack */}
           <m.div
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.08, ease: SILK_EASE }}
+            transition={{ duration: 0.36, delay: 0.05, ease: SILK_EASE }}
             className="lg:col-span-5 relative"
           >
-            <div className="space-y-3.5 relative">
+            <div className="space-y-3 relative">
               {/* Layer 1 */}
-              <div
-                onPointerMove={onPointerMove}
-                onPointerLeave={onPointerLeave}
-                style={
-                  {
-                    "--glow": "var(--primary)",
-                    "--torch-color": "var(--primary)",
-                    "--float-duration": "6.5s",
-                    "--float-delay": "0s",
-                  } as CSSProperties
-                }
-                className="lp-float edge-spotlight cursor-torch rounded-2xl border border-border/80 bg-card/90 p-4 backdrop-blur-md shadow-[var(--card-shadow)] relative overflow-hidden"
-              >
-                <div className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-20 w-28 text-primary opacity-35" />
-                <div className="relative z-10 flex items-center justify-between gap-3">
+              <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-[var(--card-shadow)] transition-colors hover:border-primary/35">
+                <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/12 text-primary">
                       <Layers className="h-4 w-4" />
@@ -315,21 +269,8 @@ export default function HomePage() {
               </div>
 
               {/* Layer 2 */}
-              <div
-                onPointerMove={onPointerMove}
-                onPointerLeave={onPointerLeave}
-                style={
-                  {
-                    "--glow": "var(--tone-collected-accent)",
-                    "--torch-color": "var(--tone-collected-accent)",
-                    "--float-duration": "7.2s",
-                    "--float-delay": "-1.8s",
-                  } as CSSProperties
-                }
-                className="lp-float edge-spotlight cursor-torch rounded-2xl border border-border/80 bg-card/90 p-4 backdrop-blur-md shadow-[var(--card-shadow)] relative overflow-hidden sm:ml-4"
-              >
-                <div className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-20 w-28 text-tone-collected-accent opacity-35" />
-                <div className="relative z-10 flex items-center justify-between gap-3">
+              <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-[var(--card-shadow)] transition-colors hover:border-primary/35 sm:ml-4">
+                <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-tone-collected-accent/15 text-tone-collected">
                       <Cpu className="h-4 w-4" />
@@ -348,21 +289,8 @@ export default function HomePage() {
               </div>
 
               {/* Layer 3 */}
-              <div
-                onPointerMove={onPointerMove}
-                onPointerLeave={onPointerLeave}
-                style={
-                  {
-                    "--glow": "var(--tone-outstanding-accent)",
-                    "--torch-color": "var(--tone-outstanding-accent)",
-                    "--float-duration": "6.8s",
-                    "--float-delay": "-3.2s",
-                  } as CSSProperties
-                }
-                className="lp-float edge-spotlight cursor-torch rounded-2xl border border-border/80 bg-card/95 p-4 backdrop-blur-md shadow-[var(--card-shadow-hover)] relative overflow-hidden sm:ml-8"
-              >
-                <div className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-20 w-28 text-tone-outstanding-accent opacity-35" />
-                <div className="relative z-10 space-y-2.5">
+              <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-[var(--card-shadow-hover)] transition-colors hover:border-primary/35 sm:ml-8">
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-tone-outstanding-accent/15 text-tone-outstanding">
@@ -391,7 +319,7 @@ export default function HomePage() {
           </m.div>
         </section>
 
-        {/* 2. FEATURES BENTO GRID (Combo 1 Scroll Spotlight + Cursor Torch) */}
+        {/* 2. FEATURES BENTO GRID */}
         <section id="features" className="space-y-6">
           <div className="space-y-2 max-w-2xl">
             <Badge variant="secondary" className="text-xs">
@@ -401,58 +329,20 @@ export default function HomePage() {
               Everything required to bill, collect, and audit commercial spaces.
             </h2>
             <p className="text-sm text-muted-foreground">
-              Hover any card for the cursor spotlight or scroll smoothly to see the top hairline beam glide across the grid.
+              Structured workflows engineered for speed, strict rent privacy, and zero spreadsheet drift.
             </p>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURE_CARDS.map((card, idx) => {
+            {FEATURE_CARDS.map((card) => {
               const Icon = card.icon;
               return (
-                <m.div
+                <div
                   key={card.title}
-                  initial={{ opacity: 0, y: 14 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{
-                    duration: 0.36,
-                    delay: idx * 0.04,
-                    ease: SILK_EASE,
-                  }}
+                  className="h-full rounded-2xl border border-border/80 bg-card p-5 shadow-[var(--card-shadow)] transition-colors duration-200 hover:border-primary/35 hover:shadow-[var(--card-shadow-hover)]"
                 >
-                  <div
-                    ref={setCardRef(idx)}
-                    onPointerMove={onPointerMove}
-                    onPointerLeave={onPointerLeave}
-                    style={
-                      {
-                        "--glow": card.tone,
-                        "--torch-color": card.tone,
-                      } as CSSProperties
-                    }
-                    className="edge-spotlight cursor-torch h-full rounded-2xl border border-border/80 bg-card/90 p-5 shadow-[var(--card-shadow)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[var(--card-shadow-hover)] relative overflow-hidden"
-                  >
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full blur-2xl opacity-15"
-                      style={{ backgroundColor: card.tone }}
-                    />
-                    <div
-                      ref={setMeshRef(idx)}
-                      aria-hidden="true"
-                      className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-24 w-36 opacity-35"
-                      style={{ color: card.tone }}
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
-                      style={{
-                        background: `linear-gradient(90deg, transparent calc(var(--beam-center, 88%) - 26%), ${card.tone} var(--beam-center, 88%), transparent calc(var(--beam-center, 88%) + 20%))`,
-                      }}
-                    />
-
-                    <div className="relative z-10 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
                         <div
                           className="flex h-9 w-9 items-center justify-center rounded-xl border border-border/60 bg-muted/40"
                           style={{ color: card.tone }}
@@ -469,9 +359,8 @@ export default function HomePage() {
                       <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
                         {card.desc}
                       </p>
-                    </div>
                   </div>
-                </m.div>
+                </div>
               );
             })}
           </div>
@@ -492,10 +381,7 @@ export default function HomePage() {
             {WORKFLOW_STEPS.map((s) => (
               <div
                 key={s.step}
-                onPointerMove={onPointerMove}
-                onPointerLeave={onPointerLeave}
-                style={{ "--torch-color": "var(--primary)" } as CSSProperties}
-                className="cursor-torch rounded-2xl border border-border/80 bg-card/90 p-5 shadow-[var(--card-shadow)] transition-transform duration-200 hover:-translate-y-1 relative overflow-hidden space-y-3"
+                className="rounded-2xl border border-border/80 bg-card p-5 shadow-[var(--card-shadow)] transition-colors duration-200 hover:border-primary/35 space-y-3"
               >
                 <div className="relative z-10 flex items-center justify-between">
                   <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-primary/12 text-primary">
@@ -550,12 +436,7 @@ export default function HomePage() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2 text-xs">
-              <div
-                onPointerMove={onPointerMove}
-                onPointerLeave={onPointerLeave}
-                style={{ "--torch-color": "var(--primary)" } as CSSProperties}
-                className="cursor-torch rounded-xl border border-border/80 bg-muted/35 p-4 space-y-2.5 relative overflow-hidden"
-              >
+              <div className="rounded-xl border border-border/80 bg-muted/35 p-4 space-y-2.5">
                 <div className="relative z-10 flex items-center justify-between font-bold">
                   <span className="inline-flex items-center gap-1.5">
                     <ShieldCheck className="h-4 w-4 text-primary" />
@@ -585,12 +466,7 @@ export default function HomePage() {
                 </div>
               </div>
 
-              <div
-                onPointerMove={onPointerMove}
-                onPointerLeave={onPointerLeave}
-                style={{ "--torch-color": "var(--tone-collected-accent)" } as CSSProperties}
-                className="cursor-torch rounded-xl border border-tone-collected-accent/30 bg-tone-collected-accent/5 p-4 space-y-2.5 relative overflow-hidden"
-              >
+              <div className="rounded-xl border border-tone-collected-accent/30 bg-tone-collected-accent/5 p-4 space-y-2.5">
                 <div className="relative z-10 flex items-center justify-between font-bold">
                   <span className="inline-flex items-center gap-1.5">
                     <FileText className="h-4 w-4 text-tone-collected" />
@@ -628,19 +504,8 @@ export default function HomePage() {
         </section>
 
         {/* 5. BOTTOM CTA PANEL */}
-        <section
-          onPointerMove={onPointerMove}
-          onPointerLeave={onPointerLeave}
-          style={
-            {
-              "--glow": "var(--primary)",
-              "--torch-color": "var(--primary)",
-            } as CSSProperties
-          }
-          className="edge-spotlight cursor-torch rounded-2xl border border-border/80 bg-card/90 px-6 py-10 sm:py-12 text-center shadow-[var(--card-shadow)] relative overflow-hidden"
-        >
-          <div className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-28 w-44 text-primary opacity-35" />
-          <div className="relative z-10 max-w-xl mx-auto space-y-4">
+        <section className="rounded-2xl border border-border/80 bg-card px-6 py-10 sm:py-12 text-center shadow-[var(--card-shadow)]">
+          <div className="max-w-xl mx-auto space-y-4">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
               Ready to streamline your commercial property billing?
             </h2>
@@ -649,7 +514,7 @@ export default function HomePage() {
             </p>
             <div className="pt-2">
               <Link href={primaryHref}>
-                <Button size="lg" className="cta-sheen group h-11 px-7 text-sm font-semibold">
+                <Button size="lg" className="group h-11 px-7 text-sm font-semibold shadow-sm">
                   <span>{primaryLabel}</span>
                   <ArrowRight className="ml-2 h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                 </Button>

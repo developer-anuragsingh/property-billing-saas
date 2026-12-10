@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { m } from "motion/react";
 import { Building2, Loader2, Moon, ShieldCheck, Sun } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { SILK_EASE } from "@/components/motion/motion-provider";
 import { useTheme } from "@/components/theme/theme-provider";
-import { useCursorTorch } from "@/lib/use-scroll-spotlight";
 import { isAppCheckConfigured } from "@/lib/firebase";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -48,7 +47,6 @@ export default function LoginPage() {
     useAuth();
   const appCheckEnabled = isAppCheckConfigured();
   const { resolvedColorScheme, toggleColorScheme } = useTheme();
-  const { onPointerMove, onPointerLeave } = useCursorTorch();
   const router = useRouter();
 
   const [tab, setTab] = useState<"signin" | "signup">("signin");
@@ -103,47 +101,22 @@ export default function LoginPage() {
     );
   }
 
-  const backdropStreams = [
-    { left: "8%", height: "110px", duration: "7.5s", delay: "0s" },
-    { left: "17%", height: "150px", duration: "9.2s", delay: "-3s" },
-    { left: "26%", height: "95px", duration: "6.8s", delay: "-1.5s" },
-    { left: "38%", height: "140px", duration: "8.8s", delay: "-5s" },
-    { left: "51%", height: "120px", duration: "7.9s", delay: "-2.2s" },
-    { left: "64%", height: "165px", duration: "10.1s", delay: "-4.1s" },
-    { left: "75%", height: "105px", duration: "7.2s", delay: "-0.8s" },
-    { left: "84%", height: "145px", duration: "9.5s", delay: "-6s" },
-    { left: "92%", height: "115px", duration: "8.1s", delay: "-2.9s" },
-  ];
-
   return (
-    <main className="min-h-screen flex items-center justify-center bg-muted/30 p-4 relative overflow-hidden">
-      {/* Battery-friendly subtle ambient streaks + glow */}
+    <main className="min-h-screen flex items-center justify-center bg-muted/30 p-4 relative">
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 overflow-hidden"
-      >
-        <div className="absolute -top-24 right-1/4 h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
-        <div className="absolute -bottom-24 left-1/4 h-72 w-72 rounded-full bg-tone-collected-accent/10 blur-3xl" />
-        {backdropStreams.map((s, idx) => (
-          <span
-            key={idx}
-            className="backdrop-stream absolute top-0 w-px bg-gradient-to-b from-transparent via-primary/45 to-transparent"
-            style={
-              {
-                left: s.left,
-                height: s.height,
-                "--stream-duration": s.duration,
-                "--stream-delay": s.delay,
-              } as CSSProperties
-            }
-          />
-        ))}
-      </div>
+        className="lp-grid pointer-events-none fixed inset-0 opacity-40"
+      />
 
       <Button
         type="button"
         variant="outline"
         size="icon"
+        aria-label={
+          resolvedColorScheme === "dark"
+            ? "Switch to Light Mode"
+            : "Switch to Dark Mode"
+        }
         className="absolute top-4 right-4 z-10"
         title={resolvedColorScheme === "dark" ? "Light Mode" : "Dark Mode"}
         onClick={toggleColorScheme}
@@ -155,9 +128,9 @@ export default function LoginPage() {
         )}
       </Button>
       <m.div
-        initial={{ opacity: 0, y: 14 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.38, ease: SILK_EASE }}
+        transition={{ duration: 0.3, ease: SILK_EASE }}
         className="w-full max-w-md space-y-6 relative z-10"
       >
         <div className="text-center space-y-2">
@@ -170,32 +143,14 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <Card
-          onPointerMove={onPointerMove}
-          onPointerLeave={onPointerLeave}
-          style={
-            {
-              "--glow": "var(--primary)",
-              "--torch-color": "var(--primary)",
-            } as CSSProperties
-          }
-          className="edge-spotlight cursor-torch relative overflow-hidden"
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/15 blur-2xl"
-          />
-          <div
-            aria-hidden="true"
-            className="dot-mesh-tr pointer-events-none absolute right-0 top-0 h-24 w-36 text-primary opacity-35"
-          />
-          <CardHeader className="relative z-10">
+        <Card className="border-border/80 shadow-[var(--card-shadow)]">
+          <CardHeader>
             <CardTitle>Landlord Portal</CardTitle>
             <CardDescription>
               Sign in to manage properties, sub-meter utility bills, and monthly rent ledgers.
             </CardDescription>
           </CardHeader>
-          <CardContent className="relative z-10 space-y-4">
+          <CardContent className="space-y-4">
             {!configured && (
               <Alert variant="destructive">
                 <AlertDescription>
@@ -248,7 +203,7 @@ export default function LoginPage() {
                   </div>
                   <Button
                     type="submit"
-                    className="w-full cta-sheen"
+                    className="w-full"
                     disabled={submitting || !configured}
                   >
                     {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -295,7 +250,7 @@ export default function LoginPage() {
                   </div>
                   <Button
                     type="submit"
-                    className="w-full cta-sheen"
+                    className="w-full"
                     disabled={submitting || !configured}
                   >
                     {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

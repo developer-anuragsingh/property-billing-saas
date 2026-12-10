@@ -53,12 +53,25 @@ function getSystemColorScheme(): "light" | "dark" {
 
 function applyThemeToDocument(
   themeId: ThemeId,
-  resolvedScheme: "light" | "dark"
+  resolvedScheme: "light" | "dark",
+  preferenceScheme: ColorScheme
 ) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.setAttribute("data-theme", themeId);
   root.classList.toggle("dark", resolvedScheme === "dark");
+
+  const metaContent =
+    preferenceScheme === "system" ? "light dark" : preferenceScheme;
+  let meta = document.querySelector<HTMLMetaElement>(
+    'meta[name="color-scheme"]'
+  );
+  if (!meta) {
+    meta = document.createElement("meta");
+    meta.name = "color-scheme";
+    document.head.appendChild(meta);
+  }
+  meta.content = metaContent;
 }
 
 function readStoredPreferences(): ThemePreferences {
@@ -112,8 +125,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [preferences]);
 
   useEffect(() => {
-    applyThemeToDocument(preferences.activeThemeId, resolvedColorScheme);
-  }, [preferences.activeThemeId, resolvedColorScheme]);
+    applyThemeToDocument(
+      preferences.activeThemeId,
+      resolvedColorScheme,
+      preferences.colorScheme
+    );
+  }, [preferences.activeThemeId, preferences.colorScheme, resolvedColorScheme]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");

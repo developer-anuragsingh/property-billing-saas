@@ -28,6 +28,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-tone-collected: var(--tone-collected);
   --color-tone-collected-accent: var(--tone-collected-accent);
   --color-tone-outstanding: var(--tone-outstanding);
@@ -56,6 +57,8 @@
 }
 
 :root {
+  color-scheme: light dark;
+  --destructive-foreground: #ffffff;
   --tone-collected-accent: var(--primary);
   --tone-collected: color-mix(in oklch, var(--primary) 78%, var(--foreground) 22%);
   --tone-outstanding-accent: color-mix(in oklch, var(--chart-3) 55%, var(--destructive) 45%);
@@ -70,6 +73,14 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
     0 4px 10px rgba(15, 23, 42, 0.06),
     0 18px 32px -14px rgba(15, 23, 42, 0.16);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
 }
 
 .dark {
@@ -583,166 +594,6 @@
   animation-timing-function: var(--ease-silk);
 }
 
-/* Combo 1 Scroll Spotlight + Cursor Torch + CTA Sheen */
-@property --beam-center {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 88%;
-}
-
-@property --spot-x {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 92%;
-}
-
-@property --spot-y {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 8%;
-}
-
-@property --spot-opacity {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 0.55;
-}
-
-.dot-mesh-tr {
-  background-image: radial-gradient(currentColor 1.25px, transparent 1.25px);
-  background-size: 10px 10px;
-  mask-image: radial-gradient(
-    circle at 100% 0%,
-    rgba(0, 0, 0, 0.92) 0%,
-    rgba(0, 0, 0, 0.34) 48%,
-    transparent 76%
-  );
-  -webkit-mask-image: radial-gradient(
-    circle at 100% 0%,
-    rgba(0, 0, 0, 0.92) 0%,
-    rgba(0, 0, 0, 0.34) 48%,
-    transparent 76%
-  );
-  will-change: transform;
-}
-
-.edge-spotlight {
-  position: relative;
-}
-
-.edge-spotlight::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.75px;
-  background: radial-gradient(
-    185px circle at var(--spot-x, 90%) var(--spot-y, 10%),
-    var(--glow, var(--primary)),
-    color-mix(in oklab, var(--glow, var(--primary)) 26%, transparent) 42%,
-    transparent 74%
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  opacity: var(--spot-opacity, 0.52);
-  pointer-events: none;
-  transition: opacity 220ms var(--ease-silk);
-  z-index: 2;
-}
-
-.edge-spotlight:hover::before {
-  opacity: 0.95;
-}
-
-/* MKore-style subtle radial cursor torch glow (never obscures text) */
-.cursor-torch {
-  position: relative;
-}
-
-.cursor-torch::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(
-    360px circle at var(--mx, 50%) var(--my, 50%),
-    color-mix(in oklab, var(--torch-color, var(--primary)) 15%, transparent),
-    transparent 62%
-  );
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 250ms var(--ease-silk);
-  z-index: 1;
-}
-
-.cursor-torch:hover::after {
-  opacity: 1;
-}
-
-/* Periodic skewed shine sweep for primary CTA buttons */
-@keyframes cta-sheen-sweep {
-  0%,
-  62% {
-    transform: translateX(-160%) skewX(-18deg);
-  }
-  100% {
-    transform: translateX(260%) skewX(-18deg);
-  }
-}
-
-.cta-sheen {
-  position: relative;
-  overflow: hidden;
-  transition:
-    transform 220ms var(--ease-silk),
-    box-shadow 220ms var(--ease-silk),
-    background-color 220ms var(--ease-silk);
-}
-
-.cta-sheen:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 24px -10px color-mix(in oklab, var(--primary) 55%, transparent);
-}
-
-.cta-sheen::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 42%;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.36),
-    transparent
-  );
-  pointer-events: none;
-  animation: cta-sheen-sweep 3.8s ease-in-out infinite;
-}
-
-/* Lightweight falling data/rain streaks for landing & login backdrop */
-@keyframes stream-fall {
-  0% {
-    transform: translateY(-25vh);
-    opacity: 0;
-  }
-  15%,
-  75% {
-    opacity: 0.55;
-  }
-  100% {
-    transform: translateY(115vh);
-    opacity: 0;
-  }
-}
-
-.backdrop-stream {
-  animation: stream-fall var(--stream-duration, 8s) linear var(--stream-delay, 0s) infinite;
-  will-change: transform, opacity;
-}
-
 .lp-grid {
   background-image:
     linear-gradient(to right, color-mix(in oklab, var(--border) 65%, transparent) 1px, transparent 1px),
@@ -752,28 +603,7 @@
   -webkit-mask-image: radial-gradient(ellipse 80% 65% at 50% 18%, #000 35%, transparent 100%);
 }
 
-@keyframes lp-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
-
-.lp-float {
-  animation: lp-float var(--float-duration, 6s) ease-in-out var(--float-delay, 0s) infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .backdrop-stream,
-  .lp-float {
-    animation: none !important;
-  }
-  .backdrop-stream {
-    display: none;
-  }
   [data-slot="dialog-overlay"],
   [data-slot="dialog-content"],
   [data-slot="select-content"],
@@ -781,15 +611,6 @@
   [data-slot="tooltip-content"],
   [data-slot="accordion-content"] {
     animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
-  }
-  .cta-sheen::after {
-    animation: none !important;
-    display: none;
-  }
-  .dot-mesh-tr,
-  .edge-spotlight::before,
-  .cursor-torch::after {
     transition-duration: 1ms !important;
   }
 }

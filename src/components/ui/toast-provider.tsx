@@ -61,7 +61,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               transition={SPRING_PILL}
               className={`pointer-events-auto flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-medium shadow-lg backdrop-blur ${
                 item.variant === "error"
-                  ? "bg-destructive text-primary-foreground border-destructive"
+                  ? "bg-destructive text-destructive-foreground border-destructive"
                   : item.variant === "info"
                     ? "bg-card text-card-foreground border-border"
                     : "bg-primary text-primary-foreground border-primary/80"

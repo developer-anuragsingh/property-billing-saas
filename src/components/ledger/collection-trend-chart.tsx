@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { m } from "motion/react";
 import {
   Area,
@@ -31,7 +31,6 @@ import {
   calculateDashboardMetrics,
   getInvoiceElectricityAmount,
 } from "@/lib/billing-math";
-import { useCursorTorch } from "@/lib/use-scroll-spotlight";
 import type { Invoice } from "@/types/billing";
 
 interface CollectionTrendChartProps {
@@ -188,7 +187,6 @@ export function CollectionTrendChart({
     () => true,
     () => false
   );
-  const { onPointerMove, onPointerLeave } = useCursorTorch();
 
   if (groupedMonths.length === 0) return null;
 
@@ -247,12 +245,7 @@ export function CollectionTrendChart({
   return (
     <div className="grid gap-4 lg:grid-cols-12">
       {/* Main Chart Card (Option D Capsule Pill Bars / Line L1 / Area R2) */}
-      <Card
-        onPointerMove={onPointerMove}
-        onPointerLeave={onPointerLeave}
-        style={{ "--torch-color": "var(--primary)" } as CSSProperties}
-        className="lg:col-span-8 cursor-torch relative overflow-hidden"
-      >
+      <Card className="lg:col-span-8">
         <CardHeader className="pb-3 flex flex-row flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
@@ -650,12 +643,7 @@ export function CollectionTrendChart({
       {/* Option D Right Column: 2 Stacked Executive Bento Micro-Cards */}
       <div className="lg:col-span-4 flex flex-col gap-4 justify-between">
         {/* Bento Micro-Card 1: Effective Rate Trend Sparkline */}
-        <Card
-          onPointerMove={onPointerMove}
-          onPointerLeave={onPointerLeave}
-          style={{ "--torch-color": "var(--primary)" } as CSSProperties}
-          className="cursor-torch relative overflow-hidden flex-1 flex flex-col justify-between"
-        >
+        <Card className="flex-1 flex flex-col justify-between">
           <CardHeader className="pb-1.5">
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -722,12 +710,7 @@ export function CollectionTrendChart({
         </Card>
 
         {/* Bento Micro-Card 2: Revenue Split Horizontal Segmented Pill Bar */}
-        <Card
-          onPointerMove={onPointerMove}
-          onPointerLeave={onPointerLeave}
-          style={{ "--torch-color": "var(--tone-collected-accent)" } as CSSProperties}
-          className="cursor-torch relative overflow-hidden flex-1 flex flex-col justify-between"
-        >
+        <Card className="flex-1 flex flex-col justify-between">
           <CardHeader className="pb-1.5">
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -754,7 +737,7 @@ export function CollectionTrendChart({
                   className="h-full transition-all duration-300"
                   style={{
                     width: `${elecPct}%`,
-                    backgroundColor: "var(--tone-collected-accent)",
+                    backgroundColor: "#0ea5e9",
                   }}
                 />
               )}
@@ -763,7 +746,7 @@ export function CollectionTrendChart({
                   className="h-full transition-all duration-300"
                   style={{
                     width: `${maintPct}%`,
-                    backgroundColor: "var(--tone-outstanding-accent)",
+                    backgroundColor: "#f59e0b",
                   }}
                 />
               )}
@@ -780,14 +763,14 @@ export function CollectionTrendChart({
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: "var(--tone-collected-accent)" }}
+                  style={{ backgroundColor: "#0ea5e9" }}
                 />
                 Elec {elecPct}%
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: "var(--tone-outstanding-accent)" }}
+                  style={{ backgroundColor: "#f59e0b" }}
                 />
                 Maint {maintPct}%
               </span>
