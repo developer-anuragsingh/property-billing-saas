@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   Building2,
   Moon,
@@ -75,6 +75,8 @@ export function CommandPalette({
     rotateNow,
   } = useTheme();
   const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -264,11 +266,56 @@ export function CommandPalette({
     return Array.from(map.entries());
   }, [filtered]);
 
+  const orderedItems = useMemo(
+    () => grouped.flatMap(([, groupItems]) => groupItems),
+    [grouped]
+  );
+
+  const clampedIndex =
+    orderedItems.length > 0 ? Math.min(activeIndex, orderedItems.length - 1) : 0;
+
+  useEffect(() => {
+    if (!open || orderedItems.length === 0) return;
+    const activeEl = listRef.current?.querySelector<HTMLElement>(
+      `[data-cmd-index="${clampedIndex}"]`
+    );
+    activeEl?.scrollIntoView({ block: "nearest" });
+  }, [clampedIndex, open, orderedItems.length]);
+
+  function handleInputKeyDown(e: ReactKeyboardEvent<HTMLInputElement>) {
+    if (orderedItems.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % orderedItems.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex(
+        (prev) => (prev - 1 + orderedItems.length) % orderedItems.length
+      );
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setActiveIndex(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      setActiveIndex(orderedItems.length - 1);
+    } else if (e.key === "Enter") {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+      const target = orderedItems[clampedIndex];
+      if (target) {
+        e.preventDefault();
+        target.run();
+      }
+    }
+  }
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) setQuery("");
+        if (!next) {
+          setQuery("");
+          setActiveIndex(0);
+        }
         onOpenChange(next);
       }}
     >
@@ -282,7 +329,12 @@ export function CommandPalette({
           <Input
             autoFocus
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActiveIndex(0);
+            }}
+            onKeyDown={handleInputKeyDown}
+            aria-label="Search commands, properties, and themes"
             placeholder="Jump to property, theme, or action..."
             className="border-0 shadow-none focus-visible:ring-0 px-0 h-8 text-sm bg-transparent"
           />
@@ -295,38 +347,63 @@ export function CommandPalette({
           </button>
         </div>
 
-        <div className="max-h-80 overflow-y-auto p-2 space-y-3">
+        <div
+          ref={listRef}
+          role="listbox"
+          aria-label="Command results"
+          className="max-h-80 overflow-y-auto p-2 space-y-3"
+        >
           {grouped.length === 0 ? (
             <div className="py-8 text-center text-xs text-muted-foreground">
               No matching commands found.
             </div>
           ) : (
-            grouped.map(([groupName, groupItems]) => (
-              <div key={groupName} className="space-y-1">
-                <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {groupName}
+            (() => {
+              let runningIndex = 0;
+              return grouped.map(([groupName, groupItems]) => (
+                <div key={groupName} className="space-y-1">
+                  <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    {groupName}
+                  </div>
+                  {groupItems.map((item) => {
+                    const idx = runningIndex;
+                    runningIndex += 1;
+                    const isHighlighted = idx === clampedIndex;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isHighlighted}
+                        data-cmd-index={idx}
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={item.run}
+                        className={`w-full flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
+                          isHighlighted
+                            ? "bg-muted text-foreground ring-1 ring-primary/30"
+                            : "hover:bg-muted/70"
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2.5 font-medium">
+                          {item.icon}
+                          <span>{item.label}</span>
+                        </span>
+                        {item.hint && (
+                          <span className="text-[11px] text-muted-foreground">
+                            {item.hint}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
-                {groupItems.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={item.run}
-                    className="w-full flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-muted transition-colors cursor-pointer"
-                  >
-                    <span className="inline-flex items-center gap-2.5 font-medium">
-                      {item.icon}
-                      <span>{item.label}</span>
-                    </span>
-                    {item.hint && (
-                      <span className="text-[11px] text-muted-foreground">
-                        {item.hint}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            ))
+              ));
+            })()
           )}
+        </div>
+        <div className="flex items-center justify-between border-t border-border/60 bg-muted/30 px-3.5 py-2 text-[11px] text-muted-foreground">
+          <span>↑↓ Navigate &bull; ↵ Run</span>
+          <span>{orderedItems.length} result{orderedItems.length === 1 ? "" : "s"}</span>
         </div>
       </DialogContent>
     </Dialog>

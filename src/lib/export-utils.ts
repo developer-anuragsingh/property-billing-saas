@@ -177,9 +177,10 @@ export function buildUpiPaymentUri(params: {
  */
 export function buildTenantUtilityReminder(
   invoice: Invoice,
-  propertyName: string
+  propertyName: string,
+  options?: { upiId?: string; upiPayeeName?: string }
 ): string {
-  const safe = toTenantPdfInvoiceData(invoice, propertyName);
+  const safe = toTenantPdfInvoiceData(invoice, propertyName, options);
   const monthLabel = formatMonthLabel(safe.billingMonth);
   const lines = [
     `*${safe.propertyName} — Utility Bill (${monthLabel})*`,
@@ -230,6 +231,11 @@ export function buildTenantUtilityReminder(
     lines.push(`*Remaining Utility Due: ${formatINR(remainingDue)}*`);
   } else {
     lines.push(`*Total Utility Due: ${formatINR(safe.totalDue)}*`);
+  }
+
+  if (!safe.isUtilityPaid && remainingDue > 0 && safe.upiId) {
+    const payeeSuffix = safe.upiPayeeName ? ` (${safe.upiPayeeName})` : "";
+    lines.push(`• Pay Utility via UPI: ${safe.upiId}${payeeSuffix}`);
   }
 
   if (safe.excessCreditGenerated && safe.excessCreditGenerated > 0) {

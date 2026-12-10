@@ -299,10 +299,21 @@ describe("export-utils", () => {
     expect("electricityPaid" in pdfReceipt).toBe(false);
     expect("maintenancePaid" in pdfReceipt).toBe(false);
 
-    const waReceipt = buildTenantUtilityReminder(paidUtilityInv, "Sunrise Plaza");
+    const waReceipt = buildTenantUtilityReminder(paidUtilityInv, "Sunrise Plaza", {
+      upiId: "landlord@okaxis",
+      upiPayeeName: "Sunrise Complex",
+    });
     expect(waReceipt).toContain("PAID IN FULL (Utility Receipt — ₹0 Due)");
     expect(waReceipt).toContain("Electricity: Paid");
     expect(waReceipt).toContain("Maintenance: Paid");
+    expect(waReceipt).not.toContain("Pay Utility via UPI");
     expect(waReceipt).not.toContain("45,000");
+
+    const waUnpaidWithUpi = buildTenantUtilityReminder(sampleInvoice, "Sunrise Plaza", {
+      upiId: "landlord@okaxis",
+      upiPayeeName: "Sunrise Complex",
+    });
+    expect(waUnpaidWithUpi).toContain("Pay Utility via UPI: landlord@okaxis (Sunrise Complex)");
+    expect(waUnpaidWithUpi).not.toContain("45,000");
   });
 });

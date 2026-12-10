@@ -6,7 +6,6 @@ import { AnimatePresence, m } from "motion/react";
 import {
   Building2,
   LayoutDashboard,
-  Loader2,
   LogOut,
   Menu,
   Moon,
@@ -130,8 +129,10 @@ function DashboardWorkspace() {
   const [propertiesLoaded, setPropertiesLoaded] = useState(false);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>("");
   const [spaces, setSpaces] = useState<Space[]>([]);
+  const [loadedSpacesPropId, setLoadedSpacesPropId] = useState<string>("");
   const [allLandlordSpaces, setAllLandlordSpaces] = useState<Space[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [loadedInvoicesPropId, setLoadedInvoicesPropId] = useState<string>("");
   const [allLandlordInvoices, setAllLandlordInvoices] = useState<Invoice[]>([]);
   const [allInvoicesLoading, setAllInvoicesLoading] = useState(false);
   const [activeView, setActiveView] = useState<"ledger" | "summary">("ledger");
@@ -247,15 +248,27 @@ function DashboardWorkspace() {
     const unsubSpaces = subscribeSpaces(
       user.uid,
       effectiveSelectedPropertyId,
-      (list) => setSpaces(list),
-      (err) => setDbError(err.message)
+      (list) => {
+        setSpaces(list);
+        setLoadedSpacesPropId(effectiveSelectedPropertyId);
+      },
+      (err) => {
+        setDbError(err.message);
+        setLoadedSpacesPropId(effectiveSelectedPropertyId);
+      }
     );
 
     const unsubInvoices = subscribeInvoices(
       user.uid,
       effectiveSelectedPropertyId,
-      (list) => setInvoices(list),
-      (err) => setDbError(err.message)
+      (list) => {
+        setInvoices(list);
+        setLoadedInvoicesPropId(effectiveSelectedPropertyId);
+      },
+      (err) => {
+        setDbError(err.message);
+        setLoadedInvoicesPropId(effectiveSelectedPropertyId);
+      }
     );
 
     return () => {
@@ -331,6 +344,10 @@ function DashboardWorkspace() {
     () => (activeProperty ? spaces : []),
     [activeProperty, spaces]
   );
+  const propertyDataLoading =
+    Boolean(effectiveSelectedPropertyId) &&
+    (loadedSpacesPropId !== effectiveSelectedPropertyId ||
+      loadedInvoicesPropId !== effectiveSelectedPropertyId);
   const visibleInvoices = useMemo(
     () => (activeProperty ? invoices : []),
     [activeProperty, invoices]
@@ -522,8 +539,51 @@ function DashboardWorkspace() {
 
   if (authLoading || (!user && configured) || (user && access.loading)) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      <main
+        aria-busy="true"
+        aria-label="Loading PropBill workspace"
+        className="min-h-screen flex bg-background"
+      >
+        <aside className="hidden md:flex md:w-64 lg:w-[264px] flex-col justify-between border-r border-sidebar-border bg-sidebar p-4 shrink-0">
+          <div className="space-y-5 animate-pulse">
+            <div className="flex items-center gap-2.5 px-1">
+              <div className="h-9 w-9 rounded-xl bg-muted" />
+              <div className="space-y-1.5 flex-1">
+                <div className="h-3.5 w-24 rounded bg-muted" />
+                <div className="h-2.5 w-20 rounded bg-muted/80" />
+              </div>
+            </div>
+            <div className="h-20 rounded-xl bg-muted/70" />
+            <div className="space-y-2 pt-2">
+              <div className="h-8 rounded-lg bg-muted/70" />
+              <div className="h-8 rounded-lg bg-muted/60" />
+              <div className="h-8 rounded-lg bg-muted/50" />
+            </div>
+          </div>
+          <div className="h-24 rounded-xl bg-muted/60 animate-pulse" />
+        </aside>
+        <div className="flex-1 flex flex-col min-w-0">
+          <div className="border-b border-border/70 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between animate-pulse">
+            <div className="space-y-1.5">
+              <div className="h-5 w-44 rounded bg-muted" />
+              <div className="h-3 w-56 rounded bg-muted/70" />
+            </div>
+            <div className="h-8 w-32 rounded-lg bg-muted" />
+          </div>
+          <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-6 lg:px-8 py-6 space-y-6 animate-pulse">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((k) => (
+                <div key={k} className="h-28 rounded-xl border border-border/60 bg-card/80 p-4 space-y-3">
+                  <div className="h-3 w-24 rounded bg-muted" />
+                  <div className="h-6 w-28 rounded bg-muted" />
+                  <div className="h-2.5 w-36 rounded bg-muted/70" />
+                </div>
+              ))}
+            </div>
+            <div className="h-56 rounded-xl border border-border/60 bg-card/80" />
+            <div className="h-64 rounded-xl border border-border/60 bg-card/80" />
+          </div>
+        </div>
       </main>
     );
   }
@@ -994,9 +1054,11 @@ function DashboardWorkspace() {
                 <p className="text-xs text-muted-foreground truncate">
                   {activeView === "summary"
                     ? "Rent, electricity & maintenance tracking across timeframes"
-                    : activeProperty
-                      ? `${activeProperty.address || "Commercial Property Ledger"} • ${activeSpaces.length} active space${activeSpaces.length === 1 ? "" : "s"}`
-                      : "Multi-property commercial billing workspace"}
+                    : !propertiesLoaded || propertyDataLoading
+                      ? "Loading property ledger & active units..."
+                      : activeProperty
+                        ? `${activeProperty.address || "Commercial Property Ledger"} • ${activeSpaces.length} active space${activeSpaces.length === 1 ? "" : "s"}`
+                        : "Multi-property commercial billing workspace"}
                 </p>
               </div>
             </div>
@@ -1029,7 +1091,17 @@ function DashboardWorkspace() {
                 </div>
               )}
 
-              {/* Command Palette Trigger */}
+              {/* Command Palette Trigger (Desktop + Mobile) */}
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Open quick command search"
+                className="sm:hidden bg-card/70"
+                onClick={() => setCommandOpen(true)}
+              >
+                <Search className="h-4 w-4" />
+              </Button>
               <HoverTip text="Open quick command search to jump between properties and views (Cmd/Ctrl+K)">
                 <Button
                   type="button"
@@ -1114,9 +1186,33 @@ function DashboardWorkspace() {
             </Alert>
           )}
 
-          {!propertiesLoaded ? (
-            <div className="flex items-center justify-center py-20">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          {!propertiesLoaded || propertyDataLoading ? (
+            <div
+              aria-busy="true"
+              aria-label="Loading property billing workspace"
+              className="space-y-6 animate-pulse"
+            >
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {[0, 1, 2, 3].map((k) => (
+                  <div
+                    key={k}
+                    className="h-28 rounded-xl border border-border/70 bg-card p-4 space-y-3"
+                  >
+                    <div className="h-3 w-24 rounded bg-muted" />
+                    <div className="h-6 w-32 rounded bg-muted" />
+                    <div className="h-2.5 w-36 rounded bg-muted/75" />
+                  </div>
+                ))}
+              </div>
+              <div className="h-56 rounded-xl border border-border/70 bg-card p-4 space-y-3">
+                <div className="h-4 w-40 rounded bg-muted" />
+                <div className="h-40 w-full rounded-lg bg-muted/50" />
+              </div>
+              <div className="h-64 rounded-xl border border-border/70 bg-card p-4 space-y-3">
+                <div className="h-5 w-48 rounded bg-muted" />
+                <div className="h-14 w-full rounded-lg bg-muted/60" />
+                <div className="h-14 w-full rounded-lg bg-muted/50" />
+              </div>
             </div>
           ) : !activeProperty ? (
             properties.length > 0 ? (

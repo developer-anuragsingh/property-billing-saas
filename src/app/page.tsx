@@ -110,13 +110,22 @@ const WORKFLOW_STEPS = [
 ] as const;
 
 export default function HomePage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { resolvedColorScheme, toggleColorScheme } = useTheme();
   const [activeTab, setActiveTab] = useState<WorkbenchTab>("split");
   const [scenarioKey, setScenarioKey] = useState<ScenarioKey>("arrears");
 
   const primaryHref = user ? "/dashboard" : "/login";
-  const primaryLabel = user ? "Open Dashboard" : "Sign In to Workspace";
+  const primaryLabel = authLoading
+    ? "Open Workspace"
+    : user
+      ? "Open Dashboard"
+      : "Sign In to Workspace";
+  const headerCtaLabel = authLoading
+    ? "Workspace"
+    : user
+      ? "Dashboard"
+      : "Sign In";
   const scenario = SCENARIOS[scenarioKey];
 
   return (
@@ -193,7 +202,7 @@ export default function HomePage() {
                 "group h-8 px-3.5 text-xs font-semibold"
               )}
             >
-              <span>{user ? "Dashboard" : "Sign In"}</span>
+              <span>{headerCtaLabel}</span>
               <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
             </Link>
           </div>

@@ -370,15 +370,67 @@ async function renderPdfPages(invoices: PdfInvoiceData[]): Promise<jsPDF> {
   return pdf;
 }
 
+async function buildSingleInvoicePdfArtifact(
+  invoice: Invoice,
+  propertyName: string,
+  upi?: { upiId?: string; upiPayeeName?: string }
+): Promise<{ pdf: jsPDF; filename: string }> {
+  const safeData = toTenantPdfInvoiceData(invoice, propertyName, upi);
+  const pdf = await renderPdfPages([safeData]);
+  const safeShop = invoice.shop.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const filename = `invoice-${invoice.billingMonth}-space-${safeShop}.pdf`;
+  return { pdf, filename };
+}
+
 export async function downloadSingleInvoicePdf(
   invoice: Invoice,
   propertyName: string,
   upi?: { upiId?: string; upiPayeeName?: string }
 ): Promise<void> {
-  const safeData = toTenantPdfInvoiceData(invoice, propertyName, upi);
-  const pdf = await renderPdfPages([safeData]);
-  const safeShop = invoice.shop.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  pdf.save(`invoice-${invoice.billingMonth}-space-${safeShop}.pdf`);
+  const { pdf, filename } = await buildSingleInvoicePdfArtifact(
+    invoice,
+    propertyName,
+    upi
+  );
+  pdf.save(filename);
+}
+
+export async function shareSingleInvoicePdf(
+  invoice: Invoice,
+  propertyName: string,
+  upi?: { upiId?: string; upiPayeeName?: string }
+): Promise<"shared" | "downloaded" | "cancelled"> {
+  const { pdf, filename } = await buildSingleInvoicePdfArtifact(
+    invoice,
+    propertyName,
+    upi
+  );
+
+  if (
+    typeof navigator !== "undefined" &&
+    typeof File !== "undefined" &&
+    typeof navigator.share === "function"
+  ) {
+    const blob = pdf.output("blob");
+    const file = new File([blob], filename, { type: "application/pdf" });
+    if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({
+          files: [file],
+          title: `${propertyName} — Space #${invoice.shop}`,
+          text: `Utility & Maintenance Bill (${formatMonthLabel(invoice.billingMonth)}) for ${invoice.businessName}`,
+        });
+        return "shared";
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return "cancelled";
+        }
+      }
+    }
+  }
+
+  pdf.save(filename);
+  return "downloaded";
 }
 
 export async function downloadBulkMonthPdf(

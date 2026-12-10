@@ -16,6 +16,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Share2,
   Table2,
   Trash2,
   Wallet,
@@ -67,6 +68,7 @@ import {
 import {
   downloadBulkMonthPdf,
   downloadSingleInvoicePdf,
+  shareSingleInvoicePdf,
 } from "@/components/pdf/pdf-export";
 import {
   calculateDashboardMetrics,
@@ -151,6 +153,7 @@ export function MonthlyAccordionLedger({
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [visibleMonthLimit, setVisibleMonthLimit] = useState(6);
   const [voidTarget, setVoidTarget] = useState<{
     billingMonth: string;
     invoices: Invoice[];
@@ -210,6 +213,28 @@ export function MonthlyAccordionLedger({
     }
   }
 
+  async function handleSharePdf(inv: Invoice) {
+    setBusyId(`share-${inv.id}`);
+    try {
+      const outcome = await shareSingleInvoicePdf(inv, propertyName, {
+        upiId,
+        upiPayeeName,
+      });
+      if (outcome === "shared") {
+        toast(`Shared utility PDF for Space #${inv.shop}.`);
+      } else if (outcome === "downloaded") {
+        toast(
+          `Direct file share unavailable on this browser — downloaded utility PDF for Space #${inv.shop}.`,
+          "info"
+        );
+      }
+    } catch {
+      toast("Failed to share utility PDF.", "error");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function handleBulkPdf(billingMonth: string, invoices: Invoice[]) {
     setBusyId(`bulk-${billingMonth}`);
     try {
@@ -231,7 +256,10 @@ export function MonthlyAccordionLedger({
   }
 
   async function handleCopyReminder(inv: Invoice) {
-    const text = buildTenantUtilityReminder(inv, propertyName);
+    const text = buildTenantUtilityReminder(inv, propertyName, {
+      upiId,
+      upiPayeeName,
+    });
     try {
       await navigator.clipboard.writeText(text);
       toast(`Copied utility reminder for ${inv.businessName}.`);
@@ -443,6 +471,21 @@ export function MonthlyAccordionLedger({
     });
   }
 
+  const hasActiveFilter = Boolean(normalizedQuery) || statusFilter !== "all";
+  const monthEntriesWithFiltered = groupedMonths
+    .map((entry, idx) => ({
+      ...entry,
+      isLatest: idx === 0,
+      filteredInvoices: filterInvoices(entry.billingMonth, entry.invoices),
+    }))
+    .filter((entry) => !hasActiveFilter || entry.filteredInvoices.length > 0);
+  const displayedMonths = hasActiveFilter
+    ? monthEntriesWithFiltered
+    : monthEntriesWithFiltered.slice(0, visibleMonthLimit);
+  const remainingMonthsCount = hasActiveFilter
+    ? 0
+    : Math.max(0, monthEntriesWithFiltered.length - displayedMonths.length);
+
   return (
     <>
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-xl border border-border/75 bg-card/85 backdrop-blur-sm px-4 py-3 shadow-[var(--card-shadow)]">
@@ -583,28 +626,46 @@ export function MonthlyAccordionLedger({
         </div>
       </div>
 
-      <Accordion
-        key={`${propertyName}-${latestMonth}`}
-        defaultValue={[latestMonth]}
-        className="space-y-4"
-      >
-        {groupedMonths.map(({ billingMonth, invoices }, idx) => {
-          const isLatest = idx === 0;
-          const metrics = calculateDashboardMetrics(invoices);
-          const filteredInvoices = filterInvoices(billingMonth, invoices);
-          const sample = invoices[0];
+      {monthEntriesWithFiltered.length === 0 ? (
+        <Card className="border-dashed">
+          <CardContent className="py-10 text-center space-y-3">
+            <p className="text-sm font-medium text-foreground">
+              No bills match your current search or payment filter.
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Try clearing the search text or switching back to &ldquo;All&rdquo;.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSearchQuery("");
+                setStatusFilter("all");
+              }}
+            >
+              Reset Filters
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <Accordion
+          key={`${propertyName}-${latestMonth}`}
+          defaultValue={[latestMonth]}
+          className="space-y-4"
+        >
+          {displayedMonths.map(
+            ({ billingMonth, invoices, filteredInvoices, isLatest }) => {
+              const metrics = calculateDashboardMetrics(invoices);
+              const sample = invoices[0];
 
-          if (normalizedQuery && filteredInvoices.length === 0) {
-            return null;
-          }
-
-          const rentPaidCount = invoices.filter((i) => i.rentPaid).length;
-          const elecPaidCount = invoices.filter((i) => i.electricityPaid).length;
-          const maintPaidCount = invoices.filter((i) => i.maintenancePaid).length;
-          const monthPct =
-            metrics.expectedRevenue > 0
-              ? Math.round((metrics.collected / metrics.expectedRevenue) * 100)
-              : 0;
+              const rentPaidCount = invoices.filter((i) => i.rentPaid).length;
+              const elecPaidCount = invoices.filter((i) => i.electricityPaid).length;
+              const maintPaidCount = invoices.filter((i) => i.maintenancePaid).length;
+              const monthPct =
+                metrics.expectedRevenue > 0
+                  ? Math.round((metrics.collected / metrics.expectedRevenue) * 100)
+                  : 0;
 
           return (
             <AccordionItem
@@ -753,8 +814,19 @@ export function MonthlyAccordionLedger({
                 </div>
 
                 {filteredInvoices.length === 0 ? (
-                  <div className="rounded-xl border border-dashed py-8 text-center text-xs text-muted-foreground">
-                    No spaces match the selected filter for this month.
+                  <div className="rounded-xl border border-dashed py-8 text-center text-xs text-muted-foreground space-y-2">
+                    <div>No spaces match the selected filter for this month.</div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setStatusFilter("all");
+                      }}
+                    >
+                      Reset Filters
+                    </Button>
                   </div>
                 ) : viewMode === "matrix" ? (
                   <CollectionSummaryMatrix
@@ -790,7 +862,8 @@ export function MonthlyAccordionLedger({
                             (inv.electricityPaid && inv.maintenancePaid);
                           const waMessage = buildTenantUtilityReminder(
                             inv,
-                            propertyName
+                            propertyName,
+                            { upiId, upiPayeeName }
                           );
                           return (
                             <TableRow key={inv.id}>
@@ -945,6 +1018,7 @@ export function MonthlyAccordionLedger({
                                     type="button"
                                     variant="ghost"
                                     size="icon"
+                                    aria-label={`Download Utility PDF for #${inv.shop}`}
                                     title="Download Utility PDF"
                                     disabled={busyId === `pdf-${inv.id}`}
                                     onClick={() => handleSinglePdf(inv)}
@@ -953,6 +1027,21 @@ export function MonthlyAccordionLedger({
                                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                     ) : (
                                       <FileDown className="h-3.5 w-3.5" />
+                                    )}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={`Share Utility PDF for #${inv.shop}`}
+                                    title="Share Utility PDF (mobile share sheet)"
+                                    disabled={busyId === `share-${inv.id}`}
+                                    onClick={() => handleSharePdf(inv)}
+                                  >
+                                    {busyId === `share-${inv.id}` ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <Share2 className="h-3.5 w-3.5" />
                                     )}
                                   </Button>
                                 </div>
@@ -986,7 +1075,8 @@ export function MonthlyAccordionLedger({
                         }).length > 0;
                       const waMessage = buildTenantUtilityReminder(
                         inv,
-                        propertyName
+                        propertyName,
+                        { upiId, upiPayeeName }
                       );
                       const auditItems = [
                         inv.rentPaid
@@ -1340,6 +1430,22 @@ export function MonthlyAccordionLedger({
                                 )}
                                 Utility PDF
                               </Button>
+                              <HoverTip text="Share Utility PDF directly to WhatsApp or Files">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Share Utility PDF for #${inv.shop}`}
+                                  disabled={busyId === `share-${inv.id}`}
+                                  onClick={() => handleSharePdf(inv)}
+                                >
+                                  {busyId === `share-${inv.id}` ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Share2 className="h-3.5 w-3.5" />
+                                  )}
+                                </Button>
+                              </HoverTip>
                             </div>
                           </CardContent>
                         </Card>
@@ -1352,6 +1458,38 @@ export function MonthlyAccordionLedger({
           );
         })}
       </Accordion>
+      )}
+
+      {remainingMonthsCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card/70 px-4 py-3 text-xs">
+          <span className="text-muted-foreground">
+            Showing latest <strong>{displayedMonths.length}</strong> of{" "}
+            <strong>{monthEntriesWithFiltered.length}</strong> billing cycles
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setVisibleMonthLimit((n) => n + 6)}
+            >
+              Load earlier months (+{Math.min(6, remainingMonthsCount)})
+            </Button>
+            {remainingMonthsCount > 6 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  setVisibleMonthLimit(monthEntriesWithFiltered.length)
+                }
+              >
+                Show all ({monthEntriesWithFiltered.length})
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
       <Dialog
         open={Boolean(partialPayTarget)}

@@ -85,5 +85,20 @@ describe("Modal & Dialog 100%-zoom viewport layout contracts", () => {
     const dashSrc = readComponent("src/app/dashboard/page.tsx");
     expect(dashSrc).toContain("Skip to main content");
     expect(dashSrc).toContain('id="dashboard-main-content"');
+    expect(dashSrc).toContain("propertyDataLoading");
+    expect(dashSrc).toContain("Open quick command search");
+
+    const paletteSrc = readComponent("src/components/command/command-palette.tsx");
+    expect(paletteSrc).toContain("ArrowDown");
+    expect(paletteSrc).toContain("ArrowUp");
+    expect(paletteSrc).toContain('role="listbox"');
+
+    const ledgerSrc = readComponent("src/components/ledger/monthly-accordion-ledger.tsx");
+    expect(ledgerSrc).toContain("Reset Filters");
+    expect(ledgerSrc).toContain("Load earlier months");
+    expect(ledgerSrc).toContain("shareSingleInvoicePdf");
+
+    const pdfSrc = readComponent("src/components/pdf/pdf-export.ts");
+    expect(pdfSrc).toContain("export async function shareSingleInvoicePdf");
   });
 });
