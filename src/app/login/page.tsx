@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { m } from "motion/react";
-import { Building2, Loader2, Moon, ShieldCheck, Sun } from "lucide-react";
+import { Building2, FlaskConical, Loader2, Moon, ShieldCheck, Sun } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { SILK_EASE } from "@/components/motion/motion-provider";
 import { useTheme } from "@/components/theme/theme-provider";
 import { isAppCheckConfigured } from "@/lib/firebase";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   Card,
   CardContent,
@@ -295,6 +297,22 @@ export default function LoginPage() {
             >
               Google Sign-In
             </Button>
+
+            <div className="rounded-xl border border-primary/25 bg-primary/5 p-3 space-y-2 text-center">
+              <Link
+                href="/dashboard?demo=1"
+                className={cn(
+                  buttonVariants({ variant: "secondary", size: "sm" }),
+                  "w-full font-semibold"
+                )}
+              >
+                <FlaskConical className="mr-1.5 h-4 w-4 text-primary" />
+                Try Live Demo Sandbox (No Sign-Up Needed)
+              </Link>
+              <p className="text-[11px] text-muted-foreground">
+                Test sample properties, carry-forwards, deductions &amp; UPI QR PDFs safely in your browser.
+              </p>
+            </div>
 
             <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground pt-1 text-center">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" />

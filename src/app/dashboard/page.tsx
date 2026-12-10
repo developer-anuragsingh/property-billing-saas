@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, m } from "motion/react";
 import {
   Building2,
+  FlaskConical,
   LayoutDashboard,
+  LogIn,
   LogOut,
   Menu,
   Moon,
@@ -13,6 +15,7 @@ import {
   Pencil,
   Plus,
   Receipt,
+  RotateCcw,
   Search,
   Settings,
   ShieldCheck,
@@ -67,6 +70,25 @@ import {
   subscribeAllAccessRequests,
 } from "@/lib/access-service";
 import {
+  DEMO_LANDLORD_ID,
+  createInitialDemoSandboxState,
+  demoCorrectSingleInvoice,
+  demoCreateSpace,
+  demoDeleteProperty,
+  demoGenerateMonthlyInvoices,
+  demoImportV20Backup,
+  demoSaveProperty,
+  demoSetInvoiceUtilityPartialPaid,
+  demoSetPropertyStatus,
+  demoToggleInvoicePayment,
+  demoUpdateSpace,
+  demoVoidLatestMonth,
+  loadDemoSandboxState,
+  resetDemoSandboxState,
+  saveDemoSandboxState,
+  type DemoSandboxState,
+} from "@/lib/demo-sandbox";
+import {
   createProperty,
   createSpace,
   deleteProperty,
@@ -106,7 +128,17 @@ export default function DashboardPage() {
   return (
     <TooltipProvider>
       <PrivacyProvider defaultHidden={true}>
-        <DashboardWorkspace />
+        <Suspense
+          fallback={
+            <main
+              aria-busy="true"
+              aria-label="Loading PropBill workspace"
+              className="min-h-screen flex items-center justify-center bg-background"
+            />
+          }
+        >
+          <DashboardWorkspace />
+        </Suspense>
       </PrivacyProvider>
     </TooltipProvider>
   );
@@ -124,6 +156,13 @@ function DashboardWorkspace() {
   } = useTheme();
   const { toast } = useToast();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const isDemoMode = searchParams.get("demo") === "1";
+
+  const [demoState, setDemoState] = useState<DemoSandboxState>(() =>
+    createInitialDemoSandboxState()
+  );
+  const [demoLoaded, setDemoLoaded] = useState(false);
 
   const [properties, setProperties] = useState<Property[]>([]);
   const [propertiesLoaded, setPropertiesLoaded] = useState(false);
@@ -151,10 +190,33 @@ function DashboardWorkspace() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accessRequests, setAccessRequests] = useState<AccessRequest[]>([]);
 
-  const isAccessGranted = access.isAdmin || access.status === "approved";
+  const isAccessGranted = isDemoMode || access.isAdmin || access.status === "approved";
 
-  const storageKey = user ? `propbill_selected_property_${user.uid}` : "";
+  const storageKey = isDemoMode
+    ? "propbill_demo_selected_property"
+    : user
+      ? `propbill_selected_property_${user.uid}`
+      : "";
   const activeThemeMeta = getThemeMeta(preferences.activeThemeId);
+
+  function updateDemoState(updater: (prev: DemoSandboxState) => DemoSandboxState) {
+    setDemoState((prev) => {
+      const next = updater(prev);
+      saveDemoSandboxState(next);
+      return next;
+    });
+  }
+
+  function handleResetDemoData() {
+    const fresh = resetDemoSandboxState();
+    setDemoState(fresh);
+    const firstActive = fresh.properties.find(isPropertyActive)?.id ?? "";
+    setSelectedPropertyId(firstActive);
+    if (typeof window !== "undefined" && firstActive) {
+      window.localStorage.setItem("propbill_demo_selected_property", firstActive);
+    }
+    toast("Demo sample data restored to clean defaults.");
+  }
 
   function selectProperty(propertyId: string) {
     setSelectedPropertyId(propertyId);
@@ -164,10 +226,27 @@ function DashboardWorkspace() {
   }
 
   useEffect(() => {
-    if (!authLoading && !user) {
+    if (!isDemoMode) return;
+    const loaded = loadDemoSandboxState();
+    const timer = window.setTimeout(() => {
+      setDemoState(loaded);
+      setDemoLoaded(true);
+      const activeList = loaded.properties.filter(isPropertyActive);
+      const savedId = window.localStorage.getItem("propbill_demo_selected_property");
+      setSelectedPropertyId((prev) => {
+        if (prev && activeList.some((p) => p.id === prev)) return prev;
+        if (savedId && activeList.some((p) => p.id === savedId)) return savedId;
+        return activeList[0]?.id ?? "";
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [isDemoMode]);
+
+  useEffect(() => {
+    if (!isDemoMode && !authLoading && !user) {
       router.replace("/login");
     }
-  }, [authLoading, user, router]);
+  }, [isDemoMode, authLoading, user, router]);
 
   useEffect(() => {
     if (!mobileNavOpen) return;
@@ -179,7 +258,7 @@ function DashboardWorkspace() {
   }, [mobileNavOpen]);
 
   useEffect(() => {
-    if (!user || !configured || access.loading || !isAccessGranted) return;
+    if (isDemoMode || !user || !configured || access.loading || !isAccessGranted) return;
 
     const unsub = subscribeProperties(
       user.uid,
@@ -204,10 +283,10 @@ function DashboardWorkspace() {
     );
 
     return () => unsub();
-  }, [user, configured, access.loading, isAccessGranted]);
+  }, [isDemoMode, user, configured, access.loading, isAccessGranted]);
 
   useEffect(() => {
-    if (!user || !configured || !access.isAdmin) {
+    if (isDemoMode || !user || !configured || !access.isAdmin) {
       return;
     }
 
@@ -217,11 +296,18 @@ function DashboardWorkspace() {
     );
 
     return () => unsubApprovals();
-  }, [user, configured, access.isAdmin]);
+  }, [isDemoMode, user, configured, access.isAdmin]);
+
+  const effectiveProperties = useMemo(
+    () => (isDemoMode ? demoState.properties : properties),
+    [isDemoMode, demoState.properties, properties]
+  );
+
+  const effectivePropertiesLoaded = isDemoMode ? demoLoaded : propertiesLoaded;
 
   const activeProperties = useMemo(
-    () => properties.filter(isPropertyActive),
-    [properties]
+    () => effectiveProperties.filter(isPropertyActive),
+    [effectiveProperties]
   );
 
   const effectiveSelectedPropertyId = useMemo(() => {
@@ -236,6 +322,7 @@ function DashboardWorkspace() {
 
   useEffect(() => {
     if (
+      isDemoMode ||
       !user ||
       !configured ||
       !effectiveSelectedPropertyId ||
@@ -276,6 +363,7 @@ function DashboardWorkspace() {
       unsubInvoices();
     };
   }, [
+    isDemoMode,
     user,
     configured,
     effectiveSelectedPropertyId,
@@ -285,6 +373,7 @@ function DashboardWorkspace() {
 
   useEffect(() => {
     if (
+      isDemoMode ||
       !user ||
       !configured ||
       access.loading ||
@@ -321,6 +410,7 @@ function DashboardWorkspace() {
       unsubAllSpaces();
     };
   }, [
+    isDemoMode,
     user,
     configured,
     access.loading,
@@ -330,8 +420,8 @@ function DashboardWorkspace() {
   ]);
 
   const pendingApprovalsCount = useMemo(
-    () => accessRequests.filter((r) => r.status === "pending").length,
-    [accessRequests]
+    () => (isDemoMode ? 0 : accessRequests.filter((r) => r.status === "pending").length),
+    [isDemoMode, accessRequests]
   );
 
   const activeProperty = useMemo(
@@ -340,18 +430,39 @@ function DashboardWorkspace() {
     [activeProperties, effectiveSelectedPropertyId]
   );
 
-  const visibleSpaces = useMemo(
-    () => (activeProperty ? spaces : []),
-    [activeProperty, spaces]
+  const visibleSpaces = useMemo(() => {
+    if (!activeProperty) return [];
+    if (isDemoMode) {
+      return demoState.spaces.filter((s) => s.propertyId === activeProperty.id);
+    }
+    return spaces;
+  }, [activeProperty, isDemoMode, demoState.spaces, spaces]);
+
+  const propertyDataLoading = isDemoMode
+    ? false
+    : Boolean(effectiveSelectedPropertyId) &&
+      (loadedSpacesPropId !== effectiveSelectedPropertyId ||
+        loadedInvoicesPropId !== effectiveSelectedPropertyId);
+
+  const visibleInvoices = useMemo(() => {
+    if (!activeProperty) return [];
+    if (isDemoMode) {
+      return demoState.invoices.filter((i) => i.propertyId === activeProperty.id);
+    }
+    return invoices;
+  }, [activeProperty, isDemoMode, demoState.invoices, invoices]);
+
+  const effectiveAllLandlordSpaces = useMemo(
+    () => (isDemoMode ? demoState.spaces : allLandlordSpaces),
+    [isDemoMode, demoState.spaces, allLandlordSpaces]
   );
-  const propertyDataLoading =
-    Boolean(effectiveSelectedPropertyId) &&
-    (loadedSpacesPropId !== effectiveSelectedPropertyId ||
-      loadedInvoicesPropId !== effectiveSelectedPropertyId);
-  const visibleInvoices = useMemo(
-    () => (activeProperty ? invoices : []),
-    [activeProperty, invoices]
+
+  const effectiveAllLandlordInvoices = useMemo(
+    () => (isDemoMode ? demoState.invoices : allLandlordInvoices),
+    [isDemoMode, demoState.invoices, allLandlordInvoices]
   );
+
+  const effectiveAllInvoicesLoading = isDemoMode ? false : allInvoicesLoading;
 
   const activeSpaces = useMemo(
     () => visibleSpaces.filter((s) => s.status === "Active"),
@@ -380,8 +491,30 @@ function DashboardWorkspace() {
     upiPayeeName?: string;
     deductionPresets?: import("@/types/billing").DeductionPreset[];
   }) {
-    if (!user) return;
     setDbError(null);
+    if (isDemoMode) {
+      const outcome = demoSaveProperty(
+        demoState,
+        editingProperty?.id ?? null,
+        data
+      );
+      updateDemoState(() => outcome.state);
+      if (editingProperty) {
+        if (data.status === "Active" && !effectiveSelectedPropertyId) {
+          selectProperty(editingProperty.id);
+        }
+        toast(
+          data.status === "Inactive"
+            ? `Updated "${data.name}" (Inactive — hidden from dropdown).`
+            : `Updated "${data.name}".`
+        );
+      } else if (outcome.createdId) {
+        if (data.status === "Active") selectProperty(outcome.createdId);
+        toast(`Created property "${data.name}" in Demo Sandbox.`);
+      }
+      return;
+    }
+    if (!user) return;
     if (editingProperty) {
       await updateProperty(editingProperty.id, data);
       if (data.status === "Active" && !effectiveSelectedPropertyId) {
@@ -406,6 +539,20 @@ function DashboardWorkspace() {
     nextStatus: PropertyStatus
   ) {
     setDbError(null);
+    if (isDemoMode) {
+      updateDemoState((prev) =>
+        demoSetPropertyStatus(prev, property.id, nextStatus)
+      );
+      if (nextStatus === "Active" && !effectiveSelectedPropertyId) {
+        selectProperty(property.id);
+      }
+      toast(
+        nextStatus === "Active"
+          ? `"${property.name}" activated.`
+          : `"${property.name}" deactivated (removed from dropdown).`
+      );
+      return;
+    }
     await setPropertyStatus(property.id, nextStatus);
     if (nextStatus === "Active" && !effectiveSelectedPropertyId) {
       selectProperty(property.id);
@@ -419,6 +566,14 @@ function DashboardWorkspace() {
 
   async function handleDeleteProperty(propertyId: string) {
     setDbError(null);
+    if (isDemoMode) {
+      updateDemoState((prev) => demoDeleteProperty(prev, propertyId));
+      if (effectiveSelectedPropertyId === propertyId) {
+        setSelectedPropertyId("");
+      }
+      toast("Empty property deleted from Demo Sandbox.");
+      return;
+    }
     await deleteProperty(propertyId);
     if (effectiveSelectedPropertyId === propertyId) {
       if (typeof window !== "undefined" && storageKey) {
@@ -430,21 +585,44 @@ function DashboardWorkspace() {
   }
 
   async function handleCreateSpace(input: SpaceInput) {
-    if (!user || !effectiveSelectedPropertyId) return;
+    if (!effectiveSelectedPropertyId) return;
     setDbError(null);
+    if (isDemoMode) {
+      updateDemoState((prev) =>
+        demoCreateSpace(prev, effectiveSelectedPropertyId, input)
+      );
+      toast(`Added Space ${input.shop} (${input.businessName}).`);
+      return;
+    }
+    if (!user) return;
     await createSpace(user.uid, effectiveSelectedPropertyId, input);
     toast(`Added Space ${input.shop} (${input.businessName}).`);
   }
 
   async function handleUpdateSpace(spaceId: string, input: Partial<SpaceInput>) {
     setDbError(null);
+    if (isDemoMode) {
+      updateDemoState((prev) => demoUpdateSpace(prev, spaceId, input));
+      toast("Space details updated.");
+      return;
+    }
     await updateSpace(spaceId, input);
     toast("Space details updated.");
   }
 
   async function handleGenerateBills(calculation: MonthlyBillingCalculation) {
-    if (!user || !effectiveSelectedPropertyId) return;
+    if (!effectiveSelectedPropertyId) return;
     setDbError(null);
+    if (isDemoMode) {
+      updateDemoState((prev) =>
+        demoGenerateMonthlyInvoices(prev, effectiveSelectedPropertyId, calculation)
+      );
+      toast(
+        `Generated ${calculation.items.length} demo invoices for ${formatMonthLabel(calculation.billingMonth)}.`
+      );
+      return;
+    }
+    if (!user) return;
     await generateMonthlyInvoicesBatch(
       user.uid,
       effectiveSelectedPropertyId,
@@ -462,7 +640,13 @@ function DashboardWorkspace() {
     paymentMode: PaymentMode = "UPI"
   ) {
     setDbError(null);
-    await toggleInvoicePayment(invoiceId, field, value, paymentMode);
+    if (isDemoMode) {
+      updateDemoState((prev) =>
+        demoToggleInvoicePayment(prev, invoiceId, field, value, paymentMode)
+      );
+    } else {
+      await toggleInvoicePayment(invoiceId, field, value, paymentMode);
+    }
     const label =
       field === "rentPaid"
         ? "Rent"
@@ -479,6 +663,18 @@ function DashboardWorkspace() {
     paymentMode: PaymentMode = "UPI"
   ) {
     setDbError(null);
+    if (isDemoMode) {
+      updateDemoState((prev) =>
+        demoSetInvoiceUtilityPartialPaid(
+          prev,
+          invoiceId,
+          partialAmount,
+          utilityTargetTotal,
+          paymentMode
+        )
+      );
+      return;
+    }
     await setInvoiceUtilityPartialPaid(
       invoiceId,
       partialAmount,
@@ -501,6 +697,12 @@ function DashboardWorkspace() {
     setDbError(null);
     const isLatestMonthInvoice =
       groupedMonths[0]?.billingMonth === invoice.billingMonth;
+    if (isDemoMode) {
+      updateDemoState((prev) =>
+        demoCorrectSingleInvoice(prev, invoice, patch, isLatestMonthInvoice)
+      );
+      return;
+    }
     await updateSingleInvoiceCorrection(invoice, patch, {
       syncSpaceLastReading: isLatestMonthInvoice,
     });
@@ -511,6 +713,10 @@ function DashboardWorkspace() {
     monthInvoices: Invoice[]
   ) {
     setDbError(null);
+    if (isDemoMode) {
+      updateDemoState((prev) => demoVoidLatestMonth(prev, monthInvoices));
+      return;
+    }
     const existingSpaceIds = new Set(spaces.map((s) => s.id));
     await voidLatestMonthBatch(monthInvoices, existingSpaceIds, visibleInvoices);
   }
@@ -520,10 +726,29 @@ function DashboardWorkspace() {
     propertyAddress: string,
     backup: V20BackupFile
   ) {
+    setDbError(null);
+    if (isDemoMode) {
+      const outcome = demoImportV20Backup(
+        demoState,
+        propertyName,
+        propertyAddress,
+        backup
+      );
+      updateDemoState(() => outcome.state);
+      selectProperty(outcome.propertyId);
+      toast(
+        `Imported ${outcome.spacesCount} spaces and ${outcome.invoicesCount} invoices into Demo Sandbox.`
+      );
+      return {
+        propertyId: outcome.propertyId,
+        spacesCount: outcome.spacesCount,
+        invoicesCount: outcome.invoicesCount,
+        skippedInvoices: outcome.skippedInvoices,
+      };
+    }
     if (!user) {
       throw new Error("Please sign in before importing.");
     }
-    setDbError(null);
     const result = await importV20BackupBatch(
       user.uid,
       propertyName,
@@ -537,7 +762,10 @@ function DashboardWorkspace() {
     return result;
   }
 
-  if (authLoading || (!user && configured) || (user && access.loading)) {
+  if (
+    !isDemoMode &&
+    (authLoading || (!user && configured) || (user && access.loading))
+  ) {
     return (
       <main
         aria-busy="true"
@@ -588,14 +816,14 @@ function DashboardWorkspace() {
     );
   }
 
-  if (!user) {
+  if (!isDemoMode && !user) {
     return null;
   }
 
-  if (configured && !isAccessGranted) {
+  if (!isDemoMode && configured && !isAccessGranted) {
     return (
       <ApprovalGateScreen
-        user={user}
+        user={user!}
         access={access}
         onSignOut={signOut}
       />
@@ -603,7 +831,7 @@ function DashboardWorkspace() {
   }
 
   function renderSidebarContent(closeDrawer?: () => void) {
-    if (!user) return null;
+    if (!isDemoMode && !user) return null;
     const isMobile = Boolean(closeDrawer);
     const wrapTip = (tip: string, node: React.ReactNode) =>
       isMobile ? (
@@ -798,7 +1026,7 @@ function DashboardWorkspace() {
                 </button>
               )}
 
-              {properties.length > 0 &&
+              {effectiveProperties.length > 0 &&
                 wrapTip(
                   "Activate, archive, or edit all properties in one list",
                   <button
@@ -814,7 +1042,7 @@ function DashboardWorkspace() {
                       Manage Properties
                     </span>
                     <Badge variant="outline" className="text-[10px] tabular-nums">
-                      {activeProperties.length}/{properties.length}
+                      {activeProperties.length}/{effectiveProperties.length}
                     </Badge>
                   </button>
                 )}
@@ -840,7 +1068,8 @@ function DashboardWorkspace() {
                 </button>
               )}
 
-              {access.isAdmin &&
+              {!isDemoMode &&
+                access.isAdmin &&
                 wrapTip(
                   "Approve or decline users waiting for dashboard access",
                   <button
@@ -951,29 +1180,49 @@ function DashboardWorkspace() {
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="text-xs font-semibold truncate">
-                  {user.displayName || "Landlord"}
+                  {isDemoMode ? "Demo Landlord" : user?.displayName || "Landlord"}
                 </span>
-                {access.isAdmin && (
-                  <Badge variant="outline" className="px-1 py-0 text-[9px]">
-                    Admin
+                {isDemoMode ? (
+                  <Badge variant="secondary" className="px-1.5 py-0 text-[9px]">
+                    DEMO
                   </Badge>
+                ) : (
+                  access.isAdmin && (
+                    <Badge variant="outline" className="px-1 py-0 text-[9px]">
+                      Admin
+                    </Badge>
+                  )
                 )}
               </div>
               <div className="text-[11px] text-muted-foreground truncate">
-                {user.email}
+                {isDemoMode ? "Isolated Browser Sandbox" : user?.email}
               </div>
             </div>
-            <HoverTip text="Sign out of your account">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Sign out"
-                onClick={() => signOut()}
-              >
-                <LogOut className="h-4 w-4" />
-              </Button>
-            </HoverTip>
+            {isDemoMode ? (
+              <HoverTip text="Sign in to save data in your cloud account">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Sign in for real workspace"
+                  onClick={() => router.push("/login")}
+                >
+                  <LogIn className="h-4 w-4" />
+                </Button>
+              </HoverTip>
+            ) : (
+              <HoverTip text="Sign out of your account">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Sign out"
+                  onClick={() => signOut()}
+                >
+                  <LogOut className="h-4 w-4" />
+                </Button>
+              </HoverTip>
+            )}
           </div>
         </div>
       </>
@@ -1054,7 +1303,7 @@ function DashboardWorkspace() {
                 <p className="text-xs text-muted-foreground truncate">
                   {activeView === "summary"
                     ? "Rent, electricity & maintenance tracking across timeframes"
-                    : !propertiesLoaded || propertyDataLoading
+                    : !effectivePropertiesLoaded || propertyDataLoading
                       ? "Loading property ledger & active units..."
                       : activeProperty
                         ? `${activeProperty.address || "Commercial Property Ledger"} • ${activeSpaces.length} active space${activeSpaces.length === 1 ? "" : "s"}`
@@ -1180,13 +1429,48 @@ function DashboardWorkspace() {
           tabIndex={-1}
           className="mx-auto w-full max-w-[1600px] flex-1 space-y-6 px-4 sm:px-6 lg:px-8 py-6 focus:outline-none"
         >
+          {isDemoMode && (
+            <div className="rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <FlaskConical className="h-4 w-4 text-primary shrink-0" />
+                <div className="min-w-0">
+                  <span className="font-semibold text-foreground">
+                    Interactive Demo Sandbox
+                  </span>
+                  <span className="text-muted-foreground ml-1.5">
+                    Test billing, PDFs, WhatsApp messages &amp; edits freely — changes stay only in your browser.
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={handleResetDemoData}
+                >
+                  <RotateCcw className="mr-1.5 h-3 w-3" />
+                  Reset Demo Data
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  onClick={() => router.push(user ? "/dashboard" : "/login")}
+                >
+                  <LogIn className="mr-1.5 h-3 w-3" />
+                  {user ? "Exit to My Account" : "Sign In"}
+                </Button>
+              </div>
+            </div>
+          )}
+
           {dbError && (
             <Alert variant="destructive">
               <AlertDescription>{dbError}</AlertDescription>
             </Alert>
           )}
 
-          {!propertiesLoaded || propertyDataLoading ? (
+          {!effectivePropertiesLoaded || propertyDataLoading ? (
             <div
               aria-busy="true"
               aria-label="Loading property billing workspace"
@@ -1215,12 +1499,12 @@ function DashboardWorkspace() {
               </div>
             </div>
           ) : !activeProperty ? (
-            properties.length > 0 ? (
+            effectiveProperties.length > 0 ? (
               <Card className="mx-auto max-w-lg mt-8">
                 <CardHeader>
                   <CardTitle>All Properties Are Currently Inactive</CardTitle>
                   <CardDescription>
-                    Your {properties.length} propert{properties.length === 1 ? "y is" : "ies are"} safely preserved with all spaces and invoices intact. Activate a property to resume billing.
+                    Your {effectiveProperties.length} propert{effectiveProperties.length === 1 ? "y is" : "ies are"} safely preserved with all spaces and invoices intact. Activate a property to resume billing.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-wrap gap-2">
@@ -1288,10 +1572,10 @@ function DashboardWorkspace() {
                     activeProperty={activeProperty}
                     activeProperties={activeProperties}
                     spaces={visibleSpaces}
-                    allLandlordSpaces={allLandlordSpaces}
+                    allLandlordSpaces={effectiveAllLandlordSpaces}
                     currentPropertyInvoices={visibleInvoices}
-                    allLandlordInvoices={allLandlordInvoices}
-                    allInvoicesLoading={allInvoicesLoading}
+                    allLandlordInvoices={effectiveAllLandlordInvoices}
+                    allInvoicesLoading={effectiveAllInvoicesLoading}
                     propertyScope={summaryScope}
                     onPropertyScopeChange={setSummaryScope}
                     onTogglePayment={handleTogglePayment}
@@ -1361,7 +1645,7 @@ function DashboardWorkspace() {
       <ManagePropertiesDialog
         open={managePropertiesOpen}
         onOpenChange={setManagePropertiesOpen}
-        properties={properties}
+        properties={effectiveProperties}
         selectedPropertyId={effectiveSelectedPropertyId}
         onSelectProperty={selectProperty}
         onToggleStatus={handleTogglePropertyStatus}
@@ -1411,7 +1695,7 @@ function DashboardWorkspace() {
       <ImportV20Dialog
         open={importV20Open}
         onOpenChange={setImportV20Open}
-        landlordId={user.uid}
+        landlordId={isDemoMode ? DEMO_LANDLORD_ID : user?.uid ?? ""}
         onImport={handleImportV20}
       />
 
@@ -1420,7 +1704,7 @@ function DashboardWorkspace() {
         onOpenChange={setThemeStudioOpen}
       />
 
-      {access.isAdmin && (
+      {!isDemoMode && access.isAdmin && user && (
         <AdminApprovalsDialog
           open={approvalsOpen}
           onOpenChange={setApprovalsOpen}

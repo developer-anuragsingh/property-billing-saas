@@ -11,6 +11,7 @@ import {
   FileText,
   Lock,
   Moon,
+  Play,
   QrCode,
   ShieldCheck,
   Sparkles,
@@ -252,6 +253,17 @@ export default function HomePage() {
                 >
                   <span>{primaryLabel}</span>
                   <ArrowRight className="ml-2 h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                </Link>
+
+                <Link
+                  href="/dashboard?demo=1"
+                  className={cn(
+                    buttonVariants({ size: "lg", variant: "secondary" }),
+                    "h-10 px-4 text-sm font-semibold"
+                  )}
+                >
+                  <Play className="mr-1.5 h-3.5 w-3.5 text-primary fill-primary/20" />
+                  Try Live Demo
                 </Link>
 
                 <Button
