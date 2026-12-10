@@ -1,22 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { m } from "motion/react";
 import {
   ArrowRight,
   Building2,
-  CalendarRange,
   Check,
   CheckCircle2,
-  Cpu,
   FileText,
-  Layers,
   Lock,
-  MessageCircle,
   Moon,
-  Palette,
   QrCode,
-  Receipt,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -26,85 +21,113 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { SILK_EASE } from "@/components/motion/motion-provider";
 import { useTheme } from "@/components/theme/theme-provider";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-const FEATURE_CARDS = [
+type WorkbenchTab = "split" | "pdf" | "privacy" | "workflow";
+type ScenarioKey = "regular" | "arrears" | "deduction";
+
+const SCENARIOS: Record<
+  ScenarioKey,
   {
-    icon: Zap,
-    title: "Automated Sub-Meter Splitting",
-    desc: "Deducts fixed demand from the master bill, computes the live ₹/kWh rate, and splits shared charges evenly across active units.",
-    tone: "var(--primary)",
-    tag: "Exact Math",
+    chip: string;
+    unitTitle: string;
+    meterLine: string;
+    baseAmount: string;
+    adjLabel: string;
+    adjValue: string;
+    adjTone: string;
+    netAmount: string;
+  }
+> = {
+  regular: {
+    chip: "Shop #101 (Regular)",
+    unitTitle: "Shop #101 • Apex Traders",
+    meterLine: "Prev 1200 → Curr 1500 (300 kWh @ ₹8.50)",
+    baseAmount: "₹3,950",
+    adjLabel: "Carry-Forward / Deductions",
+    adjValue: "₹0",
+    adjTone: "text-muted-foreground",
+    netAmount: "₹3,950",
   },
-  {
-    icon: Lock,
-    title: "Strict Rent Privacy Firewall",
-    desc: "Monthly rent stays 100% landlord-only. Tenant PDFs and WhatsApp bills strictly include electricity and maintenance charges.",
-    tone: "var(--tone-collected-accent)",
-    tag: "Zero Rent Leak",
+  arrears: {
+    chip: "Office #202 (+Pending)",
+    unitTitle: "Office #202 • Bizloan Corp",
+    meterLine: "Prev 2400 → Curr 2900 (500 kWh @ ₹8.50)",
+    baseAmount: "₹6,250",
+    adjLabel: "+ Pending Carried Fwd (Nov 2026)",
+    adjValue: "+₹1,400",
+    adjTone: "text-amber-600 dark:text-amber-400",
+    netAmount: "₹7,650",
   },
-  {
-    icon: QrCode,
-    title: "Scannable UPI QR on Every PDF",
-    desc: "Save your UPI ID once per property to embed an exact-amount QR code on single and bulk A4 PDFs for GPay, PhonePe, and BHIM.",
-    tone: "var(--tone-outstanding-accent)",
-    tag: "Instant Pay",
+  deduction: {
+    chip: "Hall #301 (-Cash Ded.)",
+    unitTitle: "Hall #301 • Ashiyana Studio",
+    meterLine: "Prev 3500 → Curr 3893 (393 kWh @ ₹8.50)",
+    baseAmount: "₹5,140",
+    adjLabel: "- Cleaning Cash Paid (Utility Only)",
+    adjValue: "-₹500",
+    adjTone: "text-tone-collected",
+    netAmount: "₹4,640",
   },
-  {
-    icon: MessageCircle,
-    title: "1-Click WhatsApp + Payment Audit",
-    desc: "Launch pre-filled WhatsApp bill alerts in one tap and stamp Rent, Electricity, or Maintenance as Paid with date & mode (UPI/Cash/Bank).",
-    tone: "var(--tone-collected-accent)",
-    tag: "Audit Trail",
-  },
-  {
-    icon: CalendarRange,
-    title: "Multi-Year Tenant Summary",
-    desc: "Track component-level dues across 3M, 6M, 1Y, 2Y, 5Y, or All Time across single or all active properties, plus accountant CSV exports.",
-    tone: "var(--primary)",
-    tag: "Cross-Property",
-  },
-  {
-    icon: Palette,
-    title: "14 Designer Themes + Privacy Mode",
-    desc: "Switch palettes or auto-rotate themes in Theme Studio, use Alt+H to mask all currency figures in public, and jump anywhere via Cmd+K.",
-    tone: "var(--tone-outstanding-accent)",
-    tag: "Alt+H • ⌘K",
-  },
+};
+
+const PROOF_PILLS = [
+  "Zero Rent Leak on PDFs",
+  "Auto Carry-Forward & Credit",
+  "Pre-filled UPI QR Code",
+  "Multi-Contact WhatsApp",
 ] as const;
+
+const WORKBENCH_TABS: Array<{ id: WorkbenchTab; label: string }> = [
+  { id: "split", label: "1. Split Engine" },
+  { id: "pdf", label: "2. PDF + QR" },
+  { id: "privacy", label: "3. Rent Privacy" },
+  { id: "workflow", label: "4. Workflow" },
+];
 
 const WORKFLOW_STEPS = [
   {
     step: "01",
-    title: "Add Properties & Units",
-    desc: "Set property maintenance fee, UPI QR ID, tenant WhatsApp number, lease dates, and starting kWh reading.",
+    title: "Setup Units & Contacts",
+    desc: "Configure rent, starting kWh reading, up to 6 WhatsApp contacts, and recurring cash deductions.",
   },
   {
     step: "02",
     title: "Enter Master Bill",
-    desc: "Input monthly master electricity total, fixed demand, and each active shop's current sub-meter reading.",
+    desc: "Input monthly master electricity total, fixed demand, and each active unit's sub-meter reading.",
   },
   {
     step: "03",
-    title: "Verify Split & Generate",
-    desc: "Preview per-unit kWh, effective rate, and total dues before batch-saving invoices and rolling meter forward.",
+    title: "Auto Adjustments",
+    desc: "Pull prior pending balances or excess credits automatically without affecting monthly rent.",
   },
   {
     step: "04",
-    title: "Share PDF, QR & Collect",
-    desc: "Download bulk PDFs with UPI QR codes, send 1-click WhatsApp reminders, and record UPI/Cash payments.",
+    title: "Share, Collect & Audit",
+    desc: "Download bulk UPI QR PDFs, send 1-click WhatsApp bills, and log Rent/Elec/Maint payments.",
   },
 ] as const;
 
 export default function HomePage() {
   const { user } = useAuth();
   const { resolvedColorScheme, toggleColorScheme } = useTheme();
+  const [activeTab, setActiveTab] = useState<WorkbenchTab>("split");
+  const [scenarioKey, setScenarioKey] = useState<ScenarioKey>("arrears");
 
   const primaryHref = user ? "/dashboard" : "/login";
   const primaryLabel = user ? "Open Dashboard" : "Sign In to Workspace";
+  const scenario = SCENARIOS[scenarioKey];
 
   return (
-    <div className="min-h-screen bg-background text-foreground relative overflow-x-hidden">
+    <div className="min-h-dvh lg:h-dvh flex flex-col bg-background text-foreground relative lg:overflow-hidden">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-foreground focus:shadow-md"
+      >
+        Skip to main content
+      </a>
+
       {/* Subtle architectural grid backdrop */}
       <div
         aria-hidden="true"
@@ -113,12 +136,12 @@ export default function HomePage() {
         <div className="lp-grid absolute inset-0 opacity-45" />
       </div>
 
-      {/* Sticky Glass Navbar */}
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 py-3">
+      {/* Slim Header */}
+      <header className="relative z-20 shrink-0 border-b border-border/75 bg-card/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm transition-transform duration-300 group-hover:scale-105">
-              <Building2 className="h-5 w-5" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs transition-transform duration-200 group-hover:scale-105">
+              <Building2 className="h-4 w-4" />
             </div>
             <div>
               <span className="text-sm font-bold tracking-tight block leading-tight">
@@ -130,24 +153,25 @@ export default function HomePage() {
             </div>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-muted-foreground">
-            <a href="#features" className="hover:text-foreground transition-colors">
-              Features
-            </a>
-            <a href="#how" className="hover:text-foreground transition-colors">
-              How It Works
-            </a>
-            <a href="#privacy-upi" className="hover:text-foreground transition-colors">
-              UPI &amp; Privacy
-            </a>
-          </nav>
+          <div className="flex items-center gap-2.5">
+            <Badge
+              variant="outline"
+              className="hidden sm:inline-flex border-tone-collected-accent/35 bg-tone-collected-accent/10 text-tone-collected text-[11px]"
+            >
+              <Lock className="mr-1 h-3 w-3" />
+              Rent Hidden on Tenant PDFs
+            </Badge>
 
-          <div className="flex items-center gap-2">
             <Button
               type="button"
               variant="outline"
               size="icon"
               className="h-8 w-8"
+              aria-label={
+                resolvedColorScheme === "dark"
+                  ? "Switch to Light Mode"
+                  : "Switch to Dark Mode"
+              }
               title={
                 resolvedColorScheme === "dark"
                   ? "Switch to Light Mode"
@@ -162,375 +186,416 @@ export default function HomePage() {
               )}
             </Button>
 
-            <Link href={primaryHref}>
-              <Button size="sm" className="group">
-                <span>{user ? "Dashboard" : "Sign In"}</span>
-                <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </Button>
+            <Link
+              href={primaryHref}
+              className={cn(
+                buttonVariants({ size: "sm" }),
+                "group h-8 px-3.5 text-xs font-semibold"
+              )}
+            >
+              <span>{user ? "Dashboard" : "Sign In"}</span>
+              <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-24">
-        {/* 1. HERO SECTION */}
-        <section className="grid gap-10 lg:grid-cols-12 lg:items-center">
-          <m.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.42, ease: SILK_EASE }}
-            className="lg:col-span-7 space-y-6"
-          >
-            <Badge
-              variant="outline"
-              className="gap-1.5 rounded-full border-primary/30 bg-primary/8 px-3 py-1 text-xs font-semibold text-primary"
+      {/* Main Zero-Scroll Hero Workbench */}
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="relative z-10 flex-1 min-h-0 flex items-center"
+      >
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-6 lg:py-4">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
+            {/* Left Column: Value Proposition + CTA + 4 Proof Pills */}
+            <m.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.32, ease: SILK_EASE }}
+              className="lg:col-span-6 space-y-5"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              Multi-Property Commercial Billing Platform
-            </Badge>
+              <Badge
+                variant="outline"
+                className="gap-1.5 rounded-full border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Multi-Property Commercial Billing
+              </Badge>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.08]">
-              Smart{" "}
-              <span className="bg-gradient-to-r from-primary via-tone-collected-accent to-primary bg-clip-text text-transparent">
-                Sub-Meter Billing
-              </span>{" "}
-              &amp; Rent Ledgers.
-            </h1>
+              <h1 className="text-3xl sm:text-5xl font-bold tracking-tight leading-[1.08] text-balance">
+                Smart{" "}
+                <span className="text-primary">Sub-Meter Billing</span>{" "}
+                &amp; Rent Ledgers.
+              </h1>
 
-            <p className="text-base sm:text-lg text-muted-foreground max-w-2xl leading-relaxed">
-              Split master electricity bills fairly across shops and offices in seconds,
-              embed scannable UPI QR codes on tenant PDFs, send 1-click WhatsApp
-              reminders, and keep internal rent strictly landlord-only.
-            </p>
+              <p className="text-sm sm:text-base text-muted-foreground max-w-xl leading-relaxed">
+                Split master electricity bills fairly across shops and offices, automatically carry forward pending balances or apply utility deductions, embed UPI QR codes on PDFs, and keep rent 100% landlord-only.
+              </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link href={primaryHref}>
-                <Button size="lg" className="group h-11 px-6 text-sm font-semibold shadow-sm">
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  href={primaryHref}
+                  className={cn(
+                    buttonVariants({ size: "lg" }),
+                    "group h-10 px-5 text-sm font-semibold shadow-sm"
+                  )}
+                >
                   <span>{primaryLabel}</span>
                   <ArrowRight className="ml-2 h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-                </Button>
-              </Link>
-              <a href="#how">
+                </Link>
+
                 <Button
                   type="button"
                   size="lg"
                   variant="outline"
-                  className="h-11 px-5 text-sm font-semibold"
+                  className="h-10 px-4 text-sm font-semibold"
+                  onClick={() => setActiveTab("pdf")}
                 >
-                  See How It Works
+                  <QrCode className="mr-1.5 h-4 w-4 text-primary" />
+                  Preview UPI QR PDF
                 </Button>
-              </a>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 text-xs text-muted-foreground">
-              {[
-                "Rent Hidden on PDFs",
-                "UPI QR Invoices",
-                "1-Click WhatsApp",
-                "Multi-Year Summary",
-              ].map((pill) => (
-                <div
-                  key={pill}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-card/75 px-2.5 py-2 backdrop-blur-xs"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5 text-tone-collected shrink-0" />
-                  <span className="truncate font-medium text-foreground/90">{pill}</span>
-                </div>
-              ))}
-            </div>
-          </m.div>
-
-          {/* Right Hero Visual: Clean 3-Layer Architecture Stack */}
-          <m.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.36, delay: 0.05, ease: SILK_EASE }}
-            className="lg:col-span-5 relative"
-          >
-            <div className="space-y-3 relative">
-              {/* Layer 1 */}
-              <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-[var(--card-shadow)] transition-colors hover:border-primary/35">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/12 text-primary">
-                      <Layers className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold">1. Master Utility Input</div>
-                      <div className="text-[11px] text-muted-foreground">
-                        Master Bill ₹25,000 • Fixed ₹3,000
-                      </div>
-                    </div>
-                  </div>
-                  <Badge variant="secondary" className="font-mono text-[10px]">
-                    Dec 2026
-                  </Badge>
-                </div>
               </div>
 
-              {/* Layer 2 */}
-              <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-[var(--card-shadow)] transition-colors hover:border-primary/35 sm:ml-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-tone-collected-accent/15 text-tone-collected">
-                      <Cpu className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold">2. Dynamic kWh Engine</div>
-                      <div className="text-[11px] text-muted-foreground">
-                        ₹8.50/kWh • Equal Fixed Share + Maint.
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-xs font-mono font-bold text-tone-collected">
-                    14 Units
-                  </span>
-                </div>
-              </div>
-
-              {/* Layer 3 */}
-              <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-[var(--card-shadow-hover)] transition-colors hover:border-primary/35 sm:ml-8">
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-tone-outstanding-accent/15 text-tone-outstanding">
-                        <QrCode className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold">3. Tenant PDF + UPI QR</div>
-                        <div className="text-[11px] text-muted-foreground">
-                          Shop #101 • Utility ₹6,500 • WhatsApp Ready
-                        </div>
-                      </div>
-                    </div>
-                    <Badge variant="outline" className="text-[10px] border-tone-collected-accent/40 text-tone-collected">
-                      Rent Protected
-                    </Badge>
-                  </div>
-                  <div className="flex items-center justify-between rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-[11px]">
-                    <span className="text-muted-foreground">Landlord Internal Rent</span>
-                    <span className="font-mono font-semibold text-foreground">
-                      ₹ ••••• (Hidden on PDF)
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </m.div>
-        </section>
-
-        {/* 2. FEATURES BENTO GRID */}
-        <section id="features" className="space-y-6">
-          <div className="space-y-2 max-w-2xl">
-            <Badge variant="secondary" className="text-xs">
-              Built for Commercial Landlords
-            </Badge>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Everything required to bill, collect, and audit commercial spaces.
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Structured workflows engineered for speed, strict rent privacy, and zero spreadsheet drift.
-            </p>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURE_CARDS.map((card) => {
-              const Icon = card.icon;
-              return (
-                <div
-                  key={card.title}
-                  className="h-full rounded-2xl border border-border/80 bg-card p-5 shadow-[var(--card-shadow)] transition-colors duration-200 hover:border-primary/35 hover:shadow-[var(--card-shadow-hover)]"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                        <div
-                          className="flex h-9 w-9 items-center justify-center rounded-xl border border-border/60 bg-muted/40"
-                          style={{ color: card.tone }}
-                        >
-                          <Icon className="h-4.5 w-4.5" />
-                        </div>
-                        <Badge variant="outline" className="text-[10px]">
-                          {card.tag}
-                        </Badge>
-                      </div>
-                      <h3 className="text-base font-bold tracking-tight">
-                        {card.title}
-                      </h3>
-                      <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                        {card.desc}
-                      </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 3. HOW IT WORKS */}
-        <section id="how" className="space-y-6">
-          <div className="space-y-2 max-w-2xl">
-            <Badge variant="secondary" className="text-xs">
-              4-Step Monthly Cycle
-            </Badge>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              From master electricity bill to paid UPI receipts in minutes.
-            </h2>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {WORKFLOW_STEPS.map((s) => (
-              <div
-                key={s.step}
-                className="rounded-2xl border border-border/80 bg-card p-5 shadow-[var(--card-shadow)] transition-colors duration-200 hover:border-primary/35 space-y-3"
-              >
-                <div className="relative z-10 flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-primary/12 text-primary">
-                    STEP {s.step}
-                  </span>
-                  <Receipt className="h-4 w-4 text-muted-foreground" />
-                </div>
-                <h3 className="relative z-10 text-sm sm:text-base font-bold">
-                  {s.title}
-                </h3>
-                <p className="relative z-10 text-xs text-muted-foreground leading-relaxed">
-                  {s.desc}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* 4. PRIVACY & UPI ISOLATION SHOWCASE */}
-        <section
-          id="privacy-upi"
-          className="rounded-2xl border border-border/80 bg-card/85 p-6 sm:p-8 shadow-[var(--card-shadow)] relative overflow-hidden"
-        >
-          <div className="grid gap-6 lg:grid-cols-2 lg:items-center">
-            <div className="space-y-3">
-              <Badge
-                variant="outline"
-                className="border-tone-collected-accent/35 bg-tone-collected-accent/10 text-tone-collected text-xs"
-              >
-                Landlord-Grade Separation
-              </Badge>
-              <h2 className="text-2xl font-bold tracking-tight">
-                What you track vs. what your tenant receives.
-              </h2>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                PropBill keeps internal monthly rent completely isolated from exported PDF
-                invoices and WhatsApp utility alerts, while recording exact payment dates
-                and modes (UPI, Cash, Bank, Cheque) in your ledger.
-              </p>
-              <div className="space-y-2 pt-1 text-xs">
-                {[
-                  "Firestore rules isolate every building strictly by landlordId",
-                  "Sequential month lock prevents accidental out-of-order billing gaps",
-                  "Legacy V20 JSON backup importer migrates historical spaces & invoices",
-                ].map((pt) => (
-                  <div key={pt} className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-tone-collected shrink-0" />
-                    <span>{pt}</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                {PROOF_PILLS.map((pill) => (
+                  <div
+                    key={pill}
+                    className="inline-flex items-center gap-2 rounded-xl border border-border/80 bg-card px-3 py-2 text-xs font-medium shadow-2xs"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 text-tone-collected shrink-0" />
+                    <span className="truncate text-foreground">{pill}</span>
                   </div>
                 ))}
               </div>
-            </div>
+            </m.div>
 
-            <div className="grid gap-3 sm:grid-cols-2 text-xs">
-              <div className="rounded-xl border border-border/80 bg-muted/35 p-4 space-y-2.5">
-                <div className="relative z-10 flex items-center justify-between font-bold">
-                  <span className="inline-flex items-center gap-1.5">
-                    <ShieldCheck className="h-4 w-4 text-primary" />
-                    Landlord Ledger
-                  </span>
-                  <Badge variant="secondary" className="text-[10px]">
-                    Private
-                  </Badge>
+            {/* Right Column: Interactive Tabbed Workbench Card */}
+            <m.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.36, delay: 0.05, ease: SILK_EASE }}
+              className="lg:col-span-6"
+            >
+              <div className="rounded-2xl border border-border bg-card shadow-[var(--card-shadow-hover)] overflow-hidden">
+                {/* Tab Switcher */}
+                <div
+                  role="tablist"
+                  aria-label="Product feature preview"
+                  className="grid grid-cols-2 sm:grid-cols-4 gap-1 border-b border-border bg-muted/50 p-1.5"
+                >
+                  {WORKBENCH_TABS.map((tab) => {
+                    const selected = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        id={`tab-${tab.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        aria-controls={`panel-${tab.id}`}
+                        onClick={() => setActiveTab(tab.id)}
+                        className={cn(
+                          "rounded-lg px-2.5 py-2 text-xs font-semibold transition-all cursor-pointer truncate",
+                          selected
+                            ? "bg-card text-primary shadow-xs border border-border/70"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="relative z-10 space-y-1.5 text-[11px] text-muted-foreground">
-                  <div className="flex justify-between">
-                    <span>Monthly Rent</span>
-                    <span className="font-mono font-semibold text-tone-collected">
-                      ₹45,000 • Paid (UPI)
+
+                {/* Tab Panels */}
+                <div className="p-5 min-h-[300px] flex flex-col justify-between">
+                  {activeTab === "split" && (
+                    <div
+                      id="panel-split"
+                      role="tabpanel"
+                      aria-labelledby="tab-split"
+                      className="space-y-3.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Zap className="h-4 w-4 text-primary" />
+                          <span className="text-sm font-bold">
+                            Automated Sub-Meter &amp; Adjustment Split
+                          </span>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className="border-tone-collected-accent/35 bg-tone-collected-accent/10 text-tone-collected text-[11px]"
+                        >
+                          Exact Math
+                        </Badge>
+                      </div>
+
+                      {/* Interactive scenario pills inside Tab 1 */}
+                      <div className="flex flex-wrap gap-1.5">
+                        {(Object.keys(SCENARIOS) as ScenarioKey[]).map((key) => {
+                          const isCurrent = scenarioKey === key;
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => setScenarioKey(key)}
+                              className={cn(
+                                "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
+                                isCurrent
+                                  ? "border-primary/40 bg-primary/10 text-primary"
+                                  : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+                              )}
+                            >
+                              {SCENARIOS[key].chip}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="rounded-xl border border-border/80 bg-muted/30 p-3 space-y-1">
+                        <div className="flex items-center justify-between text-xs font-semibold">
+                          <span>{scenario.unitTitle}</span>
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            Dec 2026
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-mono text-muted-foreground">
+                          {scenario.meterLine}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-border/80 bg-background p-3.5 space-y-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted-foreground">
+                            Energy + Shared Fixed + Maintenance
+                          </span>
+                          <span className="font-mono font-medium">
+                            {scenario.baseAmount}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className={scenario.adjTone}>
+                            {scenario.adjLabel}
+                          </span>
+                          <span className={cn("font-mono font-semibold", scenario.adjTone)}>
+                            {scenario.adjValue}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between border-t border-border pt-2 font-bold text-sm">
+                          <span>Net Utility Payable</span>
+                          <span className="font-mono text-primary">
+                            {scenario.netAmount}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {activeTab === "pdf" && (
+                    <div
+                      id="panel-pdf"
+                      role="tabpanel"
+                      aria-labelledby="tab-pdf"
+                      className="space-y-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <QrCode className="h-4 w-4 text-primary" />
+                          <span className="text-sm font-bold">
+                            Tenant Utility PDF + Scannable UPI QR
+                          </span>
+                        </div>
+                        <Badge variant="secondary" className="text-[11px]">
+                          Single &amp; Bulk A4
+                        </Badge>
+                      </div>
+
+                      <div className="rounded-xl border border-border/80 bg-muted/30 p-4 flex items-center justify-between gap-4">
+                        <div className="space-y-1.5 text-xs">
+                          <div className="font-bold text-sm">
+                            Ram Ji Complex • #1 Ashiyana Design
+                          </div>
+                          <div className="text-muted-foreground">
+                            Energy (500 kWh) + Fixed + Maint + Carry-Fwd - Cash Ded.
+                          </div>
+                          <div className="font-semibold">
+                            Exact Utility Payable:{" "}
+                            <span className="font-mono text-primary">
+                              {scenario.netAmount}
+                            </span>
+                          </div>
+                          <div className="inline-flex items-center gap-1 text-[11px] text-tone-collected font-medium pt-0.5">
+                            <Check className="h-3.5 w-3.5" />
+                            Auto-subtracts mid-month partial payments on QR
+                          </div>
+                        </div>
+                        <div className="h-20 w-20 shrink-0 rounded-xl border border-border bg-background flex flex-col items-center justify-center text-center shadow-2xs">
+                          <QrCode className="h-9 w-9 text-foreground" />
+                          <span className="font-mono text-[10px] font-bold text-primary mt-0.5">
+                            {scenario.netAmount}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-dashed border-border bg-background/70 px-3.5 py-2.5 text-xs text-muted-foreground">
+                        Works with Google Pay, PhonePe, Paytm &amp; BHIM. WhatsApp 1-click alert supports up to 6 mapped tenant contacts.
+                      </div>
+                    </div>
+                  )}
+
+                  {activeTab === "privacy" && (
+                    <div
+                      id="panel-privacy"
+                      role="tabpanel"
+                      aria-labelledby="tab-privacy"
+                      className="space-y-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <ShieldCheck className="h-4 w-4 text-tone-collected" />
+                          <span className="text-sm font-bold">
+                            Strict Rent Privacy Firewall
+                          </span>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className="border-tone-collected-accent/35 bg-tone-collected-accent/10 text-tone-collected text-[11px]"
+                        >
+                          Zero Rent Leak
+                        </Badge>
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2 text-xs">
+                        <div className="rounded-xl border border-border/80 bg-muted/35 p-3.5 space-y-2">
+                          <div className="flex items-center justify-between font-bold">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Lock className="h-3.5 w-3.5 text-primary" />
+                              Landlord Ledger
+                            </span>
+                            <Badge variant="secondary" className="text-[10px]">
+                              Private
+                            </Badge>
+                          </div>
+                          <div className="space-y-1.5 text-[11px] text-muted-foreground">
+                            <div className="flex justify-between">
+                              <span>Monthly Rent</span>
+                              <span className="font-mono font-semibold text-tone-collected">
+                                ₹24,000 • Paid (UPI)
+                              </span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>Utility + Deductions</span>
+                              <span className="font-mono font-semibold text-foreground">
+                                ₹4,640 • Pending
+                              </span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>Privacy Mode</span>
+                              <span className="font-semibold">Alt+H Mask Ready</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-tone-collected-accent/35 bg-tone-collected-accent/8 p-3.5 space-y-2">
+                          <div className="flex items-center justify-between font-bold">
+                            <span className="inline-flex items-center gap-1.5">
+                              <FileText className="h-3.5 w-3.5 text-tone-collected" />
+                              Shared Tenant PDF
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] border-tone-collected-accent/40 text-tone-collected"
+                            >
+                              Shared
+                            </Badge>
+                          </div>
+                          <div className="space-y-1.5 text-[11px] text-muted-foreground">
+                            <div className="flex justify-between">
+                              <span>Monthly Rent</span>
+                              <span className="font-semibold text-tone-collected">
+                                Strictly Omitted
+                              </span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>Net Utility Payable</span>
+                              <span className="font-mono font-semibold text-foreground">
+                                ₹4,640
+                              </span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>UPI QR Amount</span>
+                              <span className="font-mono font-semibold text-primary">
+                                ₹4,640 Pre-filled
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-muted-foreground">
+                        Deductions apply exclusively to utility charges—never monthly rent—with full Firestore `landlordId` isolation.
+                      </p>
+                    </div>
+                  )}
+
+                  {activeTab === "workflow" && (
+                    <div
+                      id="panel-workflow"
+                      role="tabpanel"
+                      aria-labelledby="tab-workflow"
+                      className="space-y-3"
+                    >
+                      <div className="text-sm font-bold">
+                        4-Step Monthly Billing Cycle
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        {WORKFLOW_STEPS.map((item) => (
+                          <div
+                            key={item.step}
+                            className="rounded-xl border border-border/80 bg-muted/30 p-3 space-y-1"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-primary/12 text-primary">
+                                STEP {item.step}
+                              </span>
+                            </div>
+                            <div className="font-semibold text-foreground">
+                              {item.title}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground leading-snug">
+                              {item.desc}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="pt-3 mt-3 border-t border-border/70 flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>14 Themes • ⌘K Command Palette • Multi-Year CSV</span>
+                    <span className="font-medium text-foreground">
+                      Firestore Secured
                     </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Electricity + Maint</span>
-                    <span className="font-mono font-semibold text-foreground">
-                      ₹6,500 • Pending
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>WhatsApp Link</span>
-                    <span className="text-tone-collected font-semibold">wa.me Ready</span>
                   </div>
                 </div>
               </div>
-
-              <div className="rounded-xl border border-tone-collected-accent/30 bg-tone-collected-accent/5 p-4 space-y-2.5">
-                <div className="relative z-10 flex items-center justify-between font-bold">
-                  <span className="inline-flex items-center gap-1.5">
-                    <FileText className="h-4 w-4 text-tone-collected" />
-                    Tenant Utility PDF
-                  </span>
-                  <Badge variant="outline" className="text-[10px] border-tone-collected-accent/35 text-tone-collected">
-                    Shared
-                  </Badge>
-                </div>
-                <div className="relative z-10 space-y-1.5 text-[11px] text-muted-foreground">
-                  <div className="flex justify-between">
-                    <span>Units Consumed</span>
-                    <span className="font-mono font-semibold text-foreground">
-                      500 kWh
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Utility + Maintenance</span>
-                    <span className="font-mono font-semibold text-foreground">
-                      ₹6,500
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Monthly Rent</span>
-                    <span className="font-semibold text-tone-collected">Omitted</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>UPI QR Code</span>
-                    <span className="font-semibold text-primary">₹6,500 Pre-filled</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            </m.div>
           </div>
-        </section>
-
-        {/* 5. BOTTOM CTA PANEL */}
-        <section className="rounded-2xl border border-border/80 bg-card px-6 py-10 sm:py-12 text-center shadow-[var(--card-shadow)]">
-          <div className="max-w-xl mx-auto space-y-4">
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Ready to streamline your commercial property billing?
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Manage properties, sub-meters, UPI QR invoices, WhatsApp reminders, and multi-year rent ledgers from one unified workspace.
-            </p>
-            <div className="pt-2">
-              <Link href={primaryHref}>
-                <Button size="lg" className="group h-11 px-7 text-sm font-semibold shadow-sm">
-                  <span>{primaryLabel}</span>
-                  <ArrowRight className="ml-2 h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-                </Button>
-              </Link>
-            </div>
-          </div>
-        </section>
+        </div>
       </main>
 
-      <footer className="relative z-10 border-t border-border/70 bg-card/40">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+      {/* Slim Single-Line Footer */}
+      <footer className="relative z-10 shrink-0 border-t border-border/75 bg-card/70">
+        <div className="mx-auto flex h-11 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 text-xs text-muted-foreground">
           <div className="flex items-center gap-2 font-semibold text-foreground">
-            <Building2 className="h-4 w-4 text-primary" />
+            <Building2 className="h-3.5 w-3.5 text-primary" />
             <span>PropBill SaaS</span>
           </div>
-          <span>Commercial Property Sub-Meter Billing &amp; Rent Ledger</span>
+          <span className="truncate">
+            Commercial Sub-Meter Billing, UPI QR PDFs &amp; Private Rent Ledgers
+          </span>
         </div>
       </footer>
     </div>
