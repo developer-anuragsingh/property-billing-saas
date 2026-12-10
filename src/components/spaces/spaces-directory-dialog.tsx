@@ -210,9 +210,13 @@ export function SpacesDirectoryDialog({
                         {space.lastReading} kWh
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                        {space.startDate || space.endDate
-                          ? `${space.startDate || "—"} → ${space.endDate || "—"}`
-                          : "—"}
+                        {space.startDate && space.endDate
+                          ? `${space.startDate} → ${space.endDate}`
+                          : space.startDate
+                            ? `From ${space.startDate} • Ongoing`
+                            : space.endDate
+                              ? `Until ${space.endDate}`
+                              : "Ongoing"}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
                         <Badge variant={statusBadgeVariant(space.status)}>

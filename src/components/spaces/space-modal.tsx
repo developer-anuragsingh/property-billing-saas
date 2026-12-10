@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { InfoHint } from "@/components/ui/tooltip";
+import { PillSwitch } from "@/components/ui/pill-switch";
 import { SpaceDeductionsSection } from "@/components/spaces/space-deductions-section";
 import {
   MAX_WHATSAPP_PHONES_PER_SPACE,
@@ -104,12 +105,14 @@ function describeSpaceChanges(
   if (original.status !== next.status) {
     changes.push(`Status: ${original.status} → ${next.status}`);
   }
-  if (
-    (original.startDate ?? "") !== next.startDate ||
-    (original.endDate ?? "") !== next.endDate
-  ) {
+  if ((original.startDate ?? "") !== next.startDate) {
     changes.push(
-      `Lease Dates: ${original.startDate || "—"} → ${original.endDate || "—"} (updated to ${next.startDate || "—"} → ${next.endDate || "—"})`
+      `Lease Start Date: ${original.startDate || "Not set"} → ${next.startDate || "Cleared"}`
+    );
+  }
+  if ((original.endDate ?? "") !== next.endDate) {
+    changes.push(
+      `Lease End Date: ${original.endDate || "Open-ended"} → ${next.endDate || "Open-ended (Cleared)"}`
     );
   }
 
@@ -188,6 +191,9 @@ export function SpaceModal({
     space ? String(space.monthlyRent) : ""
   );
   const [startDate, setStartDate] = useState(space?.startDate ?? "");
+  const [hasLeaseEndDate, setHasLeaseEndDate] = useState(
+    Boolean(space?.endDate?.trim())
+  );
   const [endDate, setEndDate] = useState(space?.endDate ?? "");
   const [lastReading, setLastReading] = useState(
     space ? String(space.lastReading) : "0"
@@ -422,6 +428,18 @@ export function SpaceModal({
       return;
     }
 
+    const normalizedEndDate = hasLeaseEndDate ? endDate.trim() : "";
+    if (hasLeaseEndDate && !normalizedEndDate) {
+      setError(
+        "Select a Lease End Date or turn off the Fixed Lease End Date toggle."
+      );
+      return;
+    }
+    if (startDate && normalizedEndDate && normalizedEndDate < startDate) {
+      setError("Lease End Date cannot be earlier than Lease Start Date.");
+      return;
+    }
+
     const payload: SpaceInput = {
       type,
       shop: shop.trim(),
@@ -435,7 +453,7 @@ export function SpaceModal({
       recurringDeductions,
       monthlyRent: parsedRent,
       startDate,
-      endDate,
+      endDate: normalizedEndDate,
       lastReading: parsedReading,
       status,
     };
@@ -897,7 +915,7 @@ export function SpaceModal({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-border/70 bg-muted/20 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
               <div className="space-y-1.5">
                 <Label htmlFor="space-start">Lease Start Date</Label>
                 <Input
@@ -908,14 +926,43 @@ export function SpaceModal({
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="space-end">Lease End Date</Label>
-                <Input
-                  id="space-end"
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                />
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label
+                    htmlFor={hasLeaseEndDate ? "space-end" : undefined}
+                    className="inline-flex items-center gap-1"
+                  >
+                    <span>Fixed Lease End Date</span>
+                    <InfoHint text="Turn ON only when this lease has a fixed expiry date and you want renewal alerts." />
+                  </Label>
+                  <PillSwitch
+                    checked={hasLeaseEndDate}
+                    onCheckedChange={(checked) => {
+                      setHasLeaseEndDate(checked);
+                      setError(null);
+                    }}
+                    ariaLabel="Toggle fixed lease end date"
+                    title={
+                      hasLeaseEndDate
+                        ? "Disable fixed lease end date"
+                        : "Enable fixed lease end date"
+                    }
+                  />
+                </div>
+
+                {hasLeaseEndDate ? (
+                  <Input
+                    id="space-end"
+                    type="date"
+                    min={startDate || undefined}
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                  />
+                ) : (
+                  <div className="flex h-9 items-center rounded-md border border-dashed border-border/75 bg-background/60 px-3 text-xs text-muted-foreground">
+                    Open-ended / Ongoing (no expiry alerts)
+                  </div>
+                )}
               </div>
             </div>
 
