@@ -22,6 +22,7 @@ interface SpaceDeductionsSectionProps {
   rules: SpaceDeductionRule[];
   onChange: (next: SpaceDeductionRule[]) => void;
   propertyPresets?: DeductionPreset[];
+  embedded?: boolean;
   onPendingInteractionChange?: (blockedReason: string | null) => void;
 }
 
@@ -33,6 +34,7 @@ export function SpaceDeductionsSection({
   rules,
   onChange,
   propertyPresets,
+  embedded = false,
   onPendingInteractionChange,
 }: SpaceDeductionsSectionProps) {
   const [labelDraft, setLabelDraft] = useState("");
@@ -190,19 +192,27 @@ export function SpaceDeductionsSection({
   const activeCount = rules.filter((r) => r.active).length;
 
   return (
-    <div className="space-y-2.5 rounded-xl border border-border/70 bg-muted/20 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <Label
-          htmlFor="space-ded-label"
-          className="inline-flex items-center gap-1"
-        >
-          <span>Monthly Utility Deductions (Optional)</span>
-          <InfoHint text="Fixed monthly expenses paid in cash by this tenant (e.g., cleaning/househelp) automatically reduced from their Utility Bill when toggled ON." />
-        </Label>
-        <span className="text-[11px] text-muted-foreground tabular-nums">
-          {activeCount} ON / {rules.length} saved
-        </span>
-      </div>
+    <div
+      className={
+        embedded
+          ? "space-y-2.5"
+          : "space-y-2.5 rounded-xl border border-border/70 bg-muted/20 p-3"
+      }
+    >
+      {!embedded && (
+        <div className="flex items-center justify-between gap-2">
+          <Label
+            htmlFor="space-ded-label"
+            className="inline-flex items-center gap-1"
+          >
+            <span>Monthly Utility Deductions (Optional)</span>
+            <InfoHint text="Fixed monthly expenses paid in cash by this tenant (e.g., cleaning/househelp) automatically reduced from their Utility Bill when toggled ON." />
+          </Label>
+          <span className="text-[11px] text-muted-foreground tabular-nums">
+            {activeCount} ON / {rules.length} saved
+          </span>
+        </div>
+      )}
 
       {rules.length > 0 && (
         <div className="space-y-1.5">
