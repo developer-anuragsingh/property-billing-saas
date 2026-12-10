@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/select";
 import {
   ALL_THEME_IDS,
+  CORBEL_PALETTES,
   INTERVAL_OPTIONS,
   THEME_CATALOG,
   THEME_CATEGORIES,
@@ -58,8 +59,10 @@ export function ThemeStudioDialog({
 }: ThemeStudioDialogProps) {
   const {
     preferences,
+    surfacePalette,
     countdownLabel,
     setColorScheme,
+    setSurfacePalette,
     setDefaultTheme,
     setRotationMode,
     setIntervalMinutes,
@@ -85,10 +88,10 @@ export function ThemeStudioDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-        <DialogHeader className="border-b border-border/60 pb-3 shrink-0">
+        <DialogHeader className="border-b border-[var(--cb-line)] pb-3.5 shrink-0">
           <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)]">
                 <Palette className="h-5 w-5" />
               </div>
               <div>
@@ -112,7 +115,7 @@ export function ThemeStudioDialog({
 
         <div className="min-h-0 flex-1 overflow-y-auto pr-1 space-y-5 pt-1">
           {/* Color Scheme (Light / Dark / System) */}
-          <div className="rounded-xl border bg-muted/30 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-sm font-semibold">Appearance Mode</div>
               <p className="text-xs text-muted-foreground">
@@ -120,7 +123,7 @@ export function ThemeStudioDialog({
                 theme.
               </p>
             </div>
-            <div className="inline-flex rounded-lg border bg-background p-1 gap-1">
+            <div className="inline-flex rounded-full bg-[var(--cb-well)] p-1 gap-1">
               {(
                 [
                   { id: "light", label: "Light", Icon: Sun },
@@ -133,11 +136,13 @@ export function ThemeStudioDialog({
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setColorScheme(id as ColorScheme)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                    onClick={(e) =>
+                      setColorScheme(id as ColorScheme, e.currentTarget)
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                       active
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
+                        ? "bg-[var(--cb-pill)] text-[var(--cb-on-pill)] shadow-xs"
+                        : "text-[var(--cb-muted)] hover:text-[var(--cb-text)]"
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -148,8 +153,69 @@ export function ThemeStudioDialog({
             </div>
           </div>
 
+          {/* Corbel Glass & Bento Surface Palette */}
+          <div className="rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-semibold">
+                  Glass &amp; Bento Surface Palette
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Controls the frosted glass backdrop, bento KPI tiles, and
+                  interactive chart accents.
+                </p>
+              </div>
+              <Badge variant="outline" className="text-[11px] capitalize">
+                {surfacePalette}
+              </Badge>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {CORBEL_PALETTES.map((pal) => {
+                const selected = surfacePalette === pal.id;
+                return (
+                  <button
+                    key={pal.id}
+                    type="button"
+                    onClick={() => setSurfacePalette(pal.id)}
+                    className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
+                      selected
+                        ? "border-primary bg-primary/10 ring-1 ring-primary"
+                        : "bg-background hover:bg-muted/50"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="grid h-8 w-8 shrink-0 grid-cols-2 overflow-hidden rounded-lg border border-black/10"
+                    >
+                      {pal.swatches.map((color) => (
+                        <span
+                          key={color}
+                          style={{ backgroundColor: color }}
+                        />
+                      ))}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-xs font-bold">
+                        {pal.label}
+                      </span>
+                      <span className="block text-[10px] text-muted-foreground truncate">
+                        {pal.id === "pastel"
+                          ? "Default"
+                          : pal.id === "mono"
+                            ? "Minimal"
+                            : pal.id === "ocean"
+                              ? "Coastal"
+                              : "Botanical"}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Automatic / Random Theme Switching Controls */}
-          <div className="rounded-xl border bg-muted/30 p-4 space-y-4">
+          <div className="rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-sm font-semibold flex items-center gap-2">
@@ -289,14 +355,14 @@ export function ThemeStudioDialog({
           {/* Category Filter Tabs */}
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex flex-wrap rounded-xl border border-border/70 bg-muted/50 p-1 gap-1 text-xs">
+              <div className="inline-flex flex-wrap rounded-full bg-[var(--cb-well)] p-1 gap-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setSelectedCategory("all")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-full font-semibold transition-all cursor-pointer ${
                     selectedCategory === "all"
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "bg-[var(--cb-glass-3)] dark:bg-white/15 text-[var(--cb-text)] shadow-sm"
+                      : "text-[var(--cb-muted)] hover:text-[var(--cb-text)]"
                   }`}
                 >
                   All ({THEME_CATALOG.length})
@@ -304,10 +370,10 @@ export function ThemeStudioDialog({
                 <button
                   type="button"
                   onClick={() => setSelectedCategory("enabled")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-full font-semibold transition-all cursor-pointer ${
                     selectedCategory === "enabled"
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "bg-[var(--cb-glass-3)] dark:bg-white/15 text-[var(--cb-text)] shadow-sm"
+                      : "text-[var(--cb-muted)] hover:text-[var(--cb-text)]"
                   }`}
                 >
                   Enabled ({preferences.enabledThemeIds.length})
@@ -317,10 +383,10 @@ export function ThemeStudioDialog({
                     key={cat.id}
                     type="button"
                     onClick={() => setSelectedCategory(cat.id)}
-                    className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-full font-semibold transition-all cursor-pointer ${
                       selectedCategory === cat.id
-                        ? "bg-card text-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
+                        ? "bg-[var(--cb-glass-3)] dark:bg-white/15 text-[var(--cb-text)] shadow-sm"
+                        : "text-[var(--cb-muted)] hover:text-[var(--cb-text)]"
                     }`}
                   >
                     {cat.label} ({getThemesByCategory(cat.id).length})
@@ -352,7 +418,7 @@ export function ThemeStudioDialog({
 
                 return (
                   <div key={cat.id} className="space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--cb-line)] pb-1.5">
                       <div>
                         <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
                           {cat.label}

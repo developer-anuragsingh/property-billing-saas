@@ -28,6 +28,46 @@ export type IntervalMinutes = 1 | 15 | 30 | 45 | 60 | 120;
 
 export type ColorScheme = "light" | "dark" | "system";
 
+export type CorbelPalette = "mono" | "pastel" | "ocean" | "sage";
+
+export interface CorbelPaletteMeta {
+  id: CorbelPalette;
+  label: string;
+  tagline: string;
+  swatches: [string, string, string, string];
+}
+
+export const CORBEL_PALETTES: CorbelPaletteMeta[] = [
+  {
+    id: "pastel",
+    label: "Pastel",
+    tagline: "Soft sky, mint, lemon & coral bento tiles over frosted glass",
+    swatches: ["#a9d2f1", "#a7e1ca", "#f1e08f", "#f6b4a3"],
+  },
+  {
+    id: "mono",
+    label: "Mono",
+    tagline: "High-contrast monochrome ink with crisp paper glass",
+    swatches: ["#121212", "#ffffff", "#e2e2de", "#a6a6a1"],
+  },
+  {
+    id: "ocean",
+    label: "Ocean",
+    tagline: "Deep maritime slate with cool coastal teal & sky tiles",
+    swatches: ["#173f5f", "#9fcbef", "#9fdce0", "#8fc6d6"],
+  },
+  {
+    id: "sage",
+    label: "Sage",
+    tagline: "Botanical forest greens paired with warm parchment accents",
+    swatches: ["#234a3a", "#bfe0c4", "#ece2a8", "#e9c9a7"],
+  },
+];
+
+export const ALL_CORBEL_PALETTES: CorbelPalette[] = CORBEL_PALETTES.map(
+  (p) => p.id
+);
+
 export interface ThemeCategoryMeta {
   id: ThemeCategory;
   label: string;
@@ -46,6 +86,7 @@ export interface ThemeMeta {
 
 export interface ThemePreferences {
   colorScheme: ColorScheme;
+  surfacePalette: CorbelPalette;
   defaultThemeId: ThemeId;
   activeThemeId: ThemeId;
   rotationMode: RotationMode;
@@ -257,6 +298,7 @@ export function getThemesByCategory(
 export function createDefaultThemePreferences(now: number = Date.now()): ThemePreferences {
   return {
     colorScheme: "light",
+    surfacePalette: "pastel",
     defaultThemeId: "executive-fintech",
     activeThemeId: "executive-fintech",
     rotationMode: "manual",
@@ -299,6 +341,12 @@ export function normalizeThemePreferences(
       ? raw.colorScheme
       : base.colorScheme;
 
+  const surfacePalette: CorbelPalette =
+    typeof raw.surfacePalette === "string" &&
+    ALL_CORBEL_PALETTES.includes(raw.surfacePalette as CorbelPalette)
+      ? (raw.surfacePalette as CorbelPalette)
+      : base.surfacePalette;
+
   const rotationMode: RotationMode =
     raw.rotationMode === "manual" ||
     raw.rotationMode === "sequential" ||
@@ -331,6 +379,7 @@ export function normalizeThemePreferences(
 
   return {
     colorScheme,
+    surfacePalette,
     defaultThemeId,
     activeThemeId,
     rotationMode,

@@ -1,23 +1,25 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, m } from "motion/react";
 import {
   Building2,
+  DoorOpen,
   FlaskConical,
   LayoutDashboard,
   LogIn,
   LogOut,
   Menu,
   Moon,
+  MoreHorizontal,
   Palette,
   Pencil,
   Plus,
-  Receipt,
+  ReceiptIndianRupee,
   RotateCcw,
   Search,
-  Settings,
   ShieldCheck,
   Shuffle,
   SlidersHorizontal,
@@ -44,9 +46,16 @@ import { PropertyModal } from "@/components/spaces/property-modal";
 import { SpacesDirectoryDialog } from "@/components/spaces/spaces-directory-dialog";
 import { useTheme } from "@/components/theme/theme-provider";
 import { ThemeStudioDialog } from "@/components/theme/theme-studio-dialog";
+import {
+  CorbelDockNav,
+  CorbelMesh,
+  CorbelPaletteSwitcher,
+  CorbelPillTabs,
+} from "@/components/ui/corbel-primitives";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Card,
   CardContent,
@@ -150,6 +159,7 @@ function DashboardWorkspace() {
   const {
     preferences,
     resolvedColorScheme,
+    surfacePalette,
     countdownLabel,
     toggleColorScheme,
     rotateNow,
@@ -188,6 +198,8 @@ function DashboardWorkspace() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [accessRequests, setAccessRequests] = useState<AccessRequest[]>([]);
 
   const isAccessGranted = isDemoMode || access.isAdmin || access.status === "approved";
@@ -1001,7 +1013,7 @@ function DashboardWorkspace() {
                     className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2">
-                      <Settings className="h-4 w-4 shrink-0" />
+                      <DoorOpen className="h-4 w-4 shrink-0" />
                       Spaces Directory
                     </span>
                     <Badge variant="outline" className="text-[10px] tabular-nums">
@@ -1011,41 +1023,24 @@ function DashboardWorkspace() {
                 )}
 
               {wrapTip(
-                "Create a new commercial complex or building ledger",
+                "Activate, archive, create, or edit all properties in one list",
                 <button
                   type="button"
                   onClick={() => {
                     closeDrawer?.();
-                    setEditingProperty(null);
-                    setPropertyModalOpen(true);
+                    setManagePropertiesOpen(true);
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
                 >
-                  <Plus className="h-4 w-4 shrink-0" />
-                  New Property
+                  <span className="inline-flex items-center gap-2">
+                    <SlidersHorizontal className="h-4 w-4 shrink-0" />
+                    Manage Properties
+                  </span>
+                  <Badge variant="outline" className="text-[10px] tabular-nums">
+                    {activeProperties.length}/{effectiveProperties.length}
+                  </Badge>
                 </button>
               )}
-
-              {effectiveProperties.length > 0 &&
-                wrapTip(
-                  "Activate, archive, or edit all properties in one list",
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeDrawer?.();
-                      setManagePropertiesOpen(true);
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <SlidersHorizontal className="h-4 w-4 shrink-0" />
-                      Manage Properties
-                    </span>
-                    <Badge variant="outline" className="text-[10px] tabular-nums">
-                      {activeProperties.length}/{effectiveProperties.length}
-                    </Badge>
-                  </button>
-                )}
             </div>
 
             {/* Category 3: Workspace & Admin */}
@@ -1217,7 +1212,10 @@ function DashboardWorkspace() {
                   variant="ghost"
                   size="icon"
                   aria-label="Sign out"
-                  onClick={() => signOut()}
+                  onClick={() => {
+                    closeDrawer?.();
+                    setSignOutConfirmOpen(true);
+                  }}
                 >
                   <LogOut className="h-4 w-4" />
                 </Button>
@@ -1230,25 +1228,242 @@ function DashboardWorkspace() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-background">
+    <div
+      data-theme={resolvedColorScheme}
+      data-palette={surfacePalette}
+      className="cb relative isolate min-h-screen flex flex-col"
+    >
+      <CorbelMesh fixed />
+
       <a
         href="#dashboard-main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-foreground focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-[var(--cb-pill)] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-[var(--cb-on-pill)] focus:shadow-lg"
       >
         Skip to main content
       </a>
-      {/* Executive Fintech Left Sidebar (Desktop) */}
-      <aside
-        data-slot="app-sidebar"
-        className="hidden md:flex md:w-64 lg:w-[264px] md:flex-col md:justify-between border-r border-sidebar-border bg-sidebar text-sidebar-foreground p-4 shrink-0 sticky top-0 h-screen"
-      >
-        {renderSidebarContent()}
-      </aside>
 
-      {/* Mobile Slide-Over Navigation Drawer (< md) */}
+      {/* Corbel Floating Dock: Left vertical pill on lg+, bottom centered pill below */}
+      <div className="fixed inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 flex justify-center lg:inset-x-auto lg:bottom-4 lg:left-4 lg:top-[84px] lg:items-center pointer-events-none">
+        <CorbelDockNav
+          activeId={
+            spacesDialogOpen
+              ? "spaces"
+              : propertyModalOpen || managePropertiesOpen
+                ? "manage-properties"
+                : importV20Open
+                  ? "import-v20"
+                  : approvalsOpen
+                    ? "approvals"
+                    : themeStudioOpen
+                      ? "theme-studio"
+                      : mobileNavOpen
+                        ? "more"
+                        : activeView
+          }
+          fallbackId={mobileNavOpen ? "more" : activeView}
+        >
+          <button
+            type="button"
+            data-dock-id="ledger"
+            data-active={
+              !spacesDialogOpen &&
+              !propertyModalOpen &&
+              !managePropertiesOpen &&
+              !importV20Open &&
+              !approvalsOpen &&
+              !themeStudioOpen &&
+              activeView === "ledger"
+                ? "true"
+                : undefined
+            }
+            onClick={() => setActiveView("ledger")}
+            aria-current={activeView === "ledger" ? "page" : undefined}
+            aria-label="Monthly Ledger"
+            className="cb-dock-btn"
+          >
+            <LayoutDashboard size={18} aria-hidden="true" />
+            <span className="cb-tipr">Monthly Ledger</span>
+          </button>
+
+          {activeProperties.length > 0 && (
+            <button
+              type="button"
+              data-dock-id="summary"
+              data-active={
+                !spacesDialogOpen &&
+                !propertyModalOpen &&
+                !managePropertiesOpen &&
+                !importV20Open &&
+                !approvalsOpen &&
+                !themeStudioOpen &&
+                activeView === "summary"
+                  ? "true"
+                  : undefined
+              }
+              onClick={() => setActiveView("summary")}
+              aria-current={activeView === "summary" ? "page" : undefined}
+              aria-label="Tenant Summary"
+              className="cb-dock-btn"
+            >
+              <Users size={18} aria-hidden="true" />
+              <span className="cb-tipr">Tenant Summary</span>
+            </button>
+          )}
+
+          <span
+            className="mx-1 my-2 w-px bg-white/15 lg:mx-2.5 lg:my-1 lg:h-px lg:w-auto"
+            aria-hidden="true"
+          />
+
+          {activeProperty && (
+            <button
+              type="button"
+              data-dock-id="spaces"
+              data-active={spacesDialogOpen ? "true" : undefined}
+              aria-expanded={spacesDialogOpen}
+              onClick={() => setSpacesDialogOpen(true)}
+              aria-label="Spaces Directory"
+              className="cb-dock-btn"
+            >
+              <DoorOpen size={18} aria-hidden="true" />
+              <span className="cb-tipr">
+                Spaces Directory ({activeSpaces.length})
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            data-dock-id="manage-properties"
+            data-active={
+              managePropertiesOpen || propertyModalOpen ? "true" : undefined
+            }
+            aria-expanded={managePropertiesOpen}
+            onClick={() => setManagePropertiesOpen(true)}
+            aria-label="Manage Properties"
+            className="cb-dock-btn max-lg:hidden"
+          >
+            <SlidersHorizontal size={18} aria-hidden="true" />
+            <span className="cb-tipr">
+              Manage Properties ({activeProperties.length}/{effectiveProperties.length})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-dock-id="import-v20"
+            data-active={importV20Open ? "true" : undefined}
+            aria-expanded={importV20Open}
+            onClick={() => setImportV20Open(true)}
+            aria-label="Import V20 Data"
+            className="cb-dock-btn max-lg:hidden"
+          >
+            <Upload size={18} aria-hidden="true" />
+            <span className="cb-tipr">Import V20 Backup</span>
+          </button>
+
+          {!isDemoMode && access.isAdmin && (
+            <button
+              type="button"
+              data-dock-id="approvals"
+              data-active={approvalsOpen ? "true" : undefined}
+              aria-expanded={approvalsOpen}
+              onClick={() => setApprovalsOpen(true)}
+              aria-label="Access Approvals"
+              className="cb-dock-btn max-lg:hidden"
+            >
+              <ShieldCheck size={18} aria-hidden="true" />
+              {pendingApprovalsCount > 0 && (
+                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--cb-down)] shadow-[0_0_0_2px_var(--cb-dock)]" />
+              )}
+              <span className="cb-tipr">
+                Access Approvals
+                {pendingApprovalsCount > 0 ? ` (${pendingApprovalsCount})` : ""}
+              </span>
+            </button>
+          )}
+
+          <span
+            className="mx-1 my-2 w-px bg-white/15 max-lg:hidden lg:mx-2.5 lg:my-1 lg:h-px lg:w-auto"
+            aria-hidden="true"
+          />
+
+          <button
+            type="button"
+            data-dock-id="theme-studio"
+            data-active={themeStudioOpen ? "true" : undefined}
+            aria-expanded={themeStudioOpen}
+            onClick={() => setThemeStudioOpen(true)}
+            aria-label="Theme Studio"
+            className="cb-dock-btn max-lg:hidden"
+          >
+            <Palette size={18} aria-hidden="true" />
+            <span className="cb-tipr">Theme Studio ({activeThemeMeta.name})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => toggleColorScheme(e.currentTarget)}
+            aria-label={
+              resolvedColorScheme === "dark"
+                ? "Switch to light theme"
+                : "Switch to dark theme"
+            }
+            className="cb-dock-btn"
+          >
+            {resolvedColorScheme === "dark" ? (
+              <Sun size={18} aria-hidden="true" />
+            ) : (
+              <Moon size={18} aria-hidden="true" />
+            )}
+            <span className="cb-tipr">
+              {resolvedColorScheme === "dark" ? "Light Mode" : "Dark Mode"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-dock-id="more"
+            data-active={mobileNavOpen ? "true" : undefined}
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="More workspace tools"
+            aria-expanded={mobileNavOpen}
+            className="cb-dock-btn lg:hidden"
+          >
+            <MoreHorizontal size={18} aria-hidden="true" />
+            {pendingApprovalsCount > 0 && (
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--cb-down)] shadow-[0_0_0_2px_var(--cb-dock)]" />
+            )}
+          </button>
+
+          {isDemoMode ? (
+            <button
+              type="button"
+              onClick={() => router.push("/login")}
+              aria-label="Sign in for real workspace"
+              className="cb-dock-btn max-lg:hidden"
+            >
+              <LogIn size={18} aria-hidden="true" />
+              <span className="cb-tipr">Sign In</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSignOutConfirmOpen(true)}
+              aria-label="Sign out"
+              className="cb-dock-btn max-lg:hidden"
+            >
+              <LogOut size={18} aria-hidden="true" />
+              <span className="cb-tipr">Sign Out</span>
+            </button>
+          )}
+        </CorbelDockNav>
+      </div>
+
+      {/* Mobile Slide-Over Navigation Drawer (< lg) */}
       <AnimatePresence>
         {mobileNavOpen && (
-          <div className="fixed inset-0 z-50 md:hidden flex">
+          <div className="fixed inset-0 z-50 lg:hidden flex">
             <m.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1262,7 +1477,7 @@ function DashboardWorkspace() {
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={{ duration: 0.32, ease: SILK_EASE }}
-              className="relative z-10 flex w-72 max-w-[85vw] h-full flex-col justify-between border-r border-sidebar-border bg-sidebar text-sidebar-foreground p-4 overflow-y-auto shadow-2xl"
+              className="relative z-10 flex w-72 max-w-[85vw] h-full flex-col justify-between border-r border-[var(--cb-line)] bg-[var(--cb-float)] text-[var(--cb-text)] p-4 overflow-y-auto shadow-2xl"
             >
               {renderSidebarContent(() => setMobileNavOpen(false))}
             </m.aside>
@@ -1272,73 +1487,136 @@ function DashboardWorkspace() {
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Universal Frosted Sticky Header */}
+        {/* Universal Frosted Glass Header */}
         <header
           data-slot="app-header"
-          className="sticky top-0 z-20 border-b border-border/70 bg-background/80 backdrop-blur-md"
+          className="sticky top-0 z-20 border-b border-[var(--cb-line)] bg-[var(--cb-glass)] backdrop-blur-xl"
         >
-          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 py-3">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-7 py-3">
+            <div className="flex items-center gap-3 min-w-0">
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
                 aria-label="Open workspace navigation"
                 onClick={() => setMobileNavOpen(true)}
-                className="relative md:hidden shrink-0"
+                className="relative lg:hidden shrink-0 rounded-full bg-[var(--cb-glass-2)] border-[var(--cb-line-2)]"
               >
                 <Menu className="h-4 w-4" />
                 {pendingApprovalsCount > 0 && (
-                  <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-background" />
+                  <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-[var(--cb-down)] ring-2 ring-background" />
                 )}
               </Button>
+
+              <Link
+                href="/"
+                className="hidden sm:inline-flex items-center gap-2.5 rounded-[14px] shrink-0 group"
+                title="Back to Landing Page"
+              >
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[13px] bg-[var(--cb-pill)] text-[var(--cb-on-pill)] transition-transform duration-200 group-hover:scale-105">
+                  <Building2 className="h-5 w-5" />
+                </span>
+                <span className="hidden xl:grid leading-[1.15]">
+                  <b className="text-[15px] font-bold tracking-[-0.02em]">
+                    PropBill SaaS
+                  </b>
+                  <small className="cb-muted text-[11px]">
+                    {activeSpaces.length} active space{activeSpaces.length === 1 ? "" : "s"}
+                  </small>
+                </span>
+              </Link>
+
+              <span
+                className="hidden sm:block h-6 w-px bg-[var(--cb-line)] shrink-0"
+                aria-hidden="true"
+              />
+
               <div className="min-w-0">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight truncate">
+                <div className="flex items-center gap-2">
+                  {activeProperties.length > 0 ? (
+                    <div className="flex items-center gap-1.5">
+                      <Select
+                        value={effectiveSelectedPropertyId}
+                        onValueChange={(v) => {
+                          if (v) selectProperty(v);
+                        }}
+                      >
+                        <SelectTrigger
+                          aria-label="Select active property"
+                          className="h-9 min-w-[140px] max-w-[230px] rounded-full border-[var(--cb-line-2)] bg-[var(--cb-glass-2)] text-sm font-bold"
+                        >
+                          <SelectValue placeholder="Property">
+                            {activeProperty ? activeProperty.name : "Property"}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {activeProperties.map((p) => (
+                            <SelectItem key={p.id} value={p.id}>
+                              {p.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {activeProperty && (
+                        <HoverTip text="Edit active property name, address, or status">
+                          <button
+                            type="button"
+                            aria-label={`Edit ${activeProperty.name}`}
+                            onClick={() => {
+                              setEditingProperty(activeProperty);
+                              setPropertyModalOpen(true);
+                            }}
+                            className="grid h-8 w-8 place-items-center rounded-full bg-[var(--cb-glass-2)] shadow-[inset_0_0_0_1px_var(--cb-line)] text-[var(--cb-muted)] hover:text-[var(--cb-text)] cursor-pointer transition-colors"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        </HoverTip>
+                      )}
+                    </div>
+                  ) : (
+                    <h1 className="text-base sm:text-lg font-bold tracking-tight truncate">
+                      PropBill SaaS
+                    </h1>
+                  )}
+                </div>
+                <p className="text-xs cb-muted truncate mt-0.5 xl:hidden">
                   {activeView === "summary"
-                    ? "Tenant Payment Summary"
-                    : activeProperty
-                      ? activeProperty.name
-                      : "PropBill SaaS"}
-                </h1>
-                <p className="text-xs text-muted-foreground truncate">
-                  {activeView === "summary"
-                    ? "Rent, electricity & maintenance tracking across timeframes"
+                    ? "Rent, electricity & maintenance tracking"
                     : !effectivePropertiesLoaded || propertyDataLoading
-                      ? "Loading property ledger & active units..."
+                      ? "Loading property ledger..."
                       : activeProperty
-                        ? `${activeProperty.address || "Commercial Property Ledger"} • ${activeSpaces.length} active space${activeSpaces.length === 1 ? "" : "s"}`
-                        : "Multi-property commercial billing workspace"}
+                        ? `${activeProperty.address || "Property Ledger"} • ${activeSpaces.length} active`
+                        : "Multi-property commercial workspace"}
                 </p>
               </div>
             </div>
 
+            {/* Stretchable CorbelPillTabs for Workspace Views (Desktop) */}
+            {activeProperties.length > 0 && (
+              <div className="hidden lg:block">
+                <CorbelPillTabs<"ledger" | "summary">
+                  variant="ink"
+                  label="Workspace views"
+                  value={activeView}
+                  onSelect={setActiveView}
+                  items={[
+                    {
+                      id: "ledger",
+                      label: "Monthly Ledger",
+                      count: groupedMonths.length,
+                    },
+                    {
+                      id: "summary",
+                      label: "Tenant Summary",
+                      count: activeSpaces.length,
+                    },
+                  ]}
+                />
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-2">
-              {activeProperties.length > 0 && (
-                <div className="flex md:hidden items-center gap-1">
-                  <Select
-                    value={effectiveSelectedPropertyId}
-                    onValueChange={(v) => {
-                      if (v) selectProperty(v);
-                    }}
-                  >
-                    <SelectTrigger
-                      aria-label="Select active property"
-                      className="min-w-[124px] max-w-[165px] bg-background"
-                    >
-                      <SelectValue placeholder="Property">
-                        {activeProperty ? activeProperty.name : "Property"}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {activeProperties.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+              <CorbelPaletteSwitcher className="hidden 2xl:inline-flex" />
 
               {/* Command Palette Trigger (Desktop + Mobile) */}
               <Button
@@ -1346,25 +1624,23 @@ function DashboardWorkspace() {
                 variant="outline"
                 size="icon"
                 aria-label="Open quick command search"
-                className="sm:hidden bg-card/70"
+                className="sm:hidden rounded-full bg-[var(--cb-glass-2)] border-[var(--cb-line-2)]"
                 onClick={() => setCommandOpen(true)}
               >
                 <Search className="h-4 w-4" />
               </Button>
               <HoverTip text="Open quick command search to jump between properties and views (Cmd/Ctrl+K)">
-                <Button
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  className="hidden sm:inline-flex gap-2 text-foreground/80 bg-card/70"
                   onClick={() => setCommandOpen(true)}
+                  className="hidden sm:inline-flex h-[34px] items-center gap-2 rounded-full bg-[var(--cb-glass)] px-3.5 text-xs font-semibold text-[var(--cb-text)] shadow-[inset_0_0_0_1px_var(--cb-rim)] backdrop-blur-md transition-all duration-200 hover:bg-[var(--cb-glass-3)] hover:-translate-y-px active:scale-[0.98] cursor-pointer"
                 >
-                  <Search className="h-3.5 w-3.5" />
-                  <span className="text-xs">Quick jump...</span>
-                  <kbd className="rounded border bg-muted px-1.5 py-0.2 text-[10px] font-mono text-foreground/85">
+                  <Search className="h-3.5 w-3.5 cb-muted" />
+                  <span>Quick jump...</span>
+                  <kbd className="rounded-full bg-[var(--cb-well)] px-2 py-0.5 text-[10px] font-mono cb-muted">
                     ⌘K
                   </kbd>
-                </Button>
+                </button>
               </HoverTip>
 
               {/* T4 · Compact ₹ Privacy Switch (Default: OFF / Masked) */}
@@ -1385,20 +1661,20 @@ function DashboardWorkspace() {
                       : "Hide financial amounts"
                   }
                   onClick={toggleHideAmounts}
-                  className="relative after:absolute after:-inset-1.5 inline-flex h-8 items-center rounded-full border border-border/80 bg-card/85 px-1.5 shadow-xs transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-primary/40 cursor-pointer"
+                  className="relative after:absolute after:-inset-1.5 inline-flex h-[34px] items-center rounded-full bg-[var(--cb-glass)] px-1.5 shadow-[inset_0_0_0_1px_var(--cb-rim)] backdrop-blur-md transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--cb-glass-3)] hover:-translate-y-px active:scale-[0.98] cursor-pointer"
                 >
                   <span
                     className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       hideAmounts
-                        ? "bg-input dark:bg-muted/70 ring-1 ring-inset ring-border"
-                        : "bg-primary shadow-inner"
+                        ? "bg-[var(--cb-well)] ring-1 ring-inset ring-[var(--cb-line)]"
+                        : "bg-[var(--cb-pill)] shadow-inner"
                     }`}
                   >
                     <span
                       className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         hideAmounts
-                          ? "translate-x-0.5 bg-card text-muted-foreground ring-1 ring-black/15 dark:ring-white/20"
-                          : "translate-x-[18px] bg-primary-foreground text-primary"
+                          ? "translate-x-0.5 bg-[var(--cb-surface)] text-[var(--cb-muted)] ring-1 ring-black/10 dark:ring-white/15"
+                          : "translate-x-[18px] bg-[var(--cb-on-pill)] text-[var(--cb-pill)]"
                       }`}
                     >
                       ₹
@@ -1409,15 +1685,15 @@ function DashboardWorkspace() {
 
               {activeProperty && (
                 <HoverTip text="Calculate and create monthly rent, electricity, and maintenance invoices">
-                  <Button
+                  <button
                     type="button"
-                    size="sm"
                     onClick={() => setBillDialogOpen(true)}
+                    className="cb-btn cb-btn-ink cb-btn-sm hover:-translate-y-px active:scale-[0.98]"
                   >
-                    <Receipt className="mr-1.5 h-4 w-4" />
+                    <ReceiptIndianRupee className="h-4 w-4" aria-hidden="true" />
                     <span className="hidden sm:inline">Generate Monthly Bill</span>
                     <span className="sm:hidden">New Bill</span>
-                  </Button>
+                  </button>
                 </HoverTip>
               )}
             </div>
@@ -1427,10 +1703,10 @@ function DashboardWorkspace() {
         <main
           id="dashboard-main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1600px] flex-1 space-y-6 px-4 sm:px-6 lg:px-8 py-6 focus:outline-none"
+          className="mx-auto w-full max-w-[1600px] flex-1 space-y-6 px-4 sm:px-6 lg:pl-[88px] lg:pr-8 pt-6 pb-28 lg:pb-10 focus:outline-none"
         >
           {isDemoMode && (
-            <div className="rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="cb-pane rounded-[20px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex items-center gap-2.5 min-w-0">
                 <FlaskConical className="h-4 w-4 text-primary shrink-0" />
                 <div className="min-w-0">
@@ -1743,6 +2019,26 @@ function DashboardWorkspace() {
         onOpenManageProperties={() => setManagePropertiesOpen(true)}
         onOpenImportV20={() => setImportV20Open(true)}
         onOpenThemeStudio={() => setThemeStudioOpen(true)}
+      />
+
+      <ConfirmDialog
+        open={signOutConfirmOpen}
+        onOpenChange={setSignOutConfirmOpen}
+        tone="primary"
+        title="Sign out of PropBill?"
+        description="Your properties, monthly ledgers, and theme settings remain synced. You can always sign back in later."
+        cancelLabel="No"
+        confirmLabel="Yes, Sign Out"
+        loading={signingOut}
+        onConfirm={async () => {
+          setSigningOut(true);
+          try {
+            await signOut();
+            setSignOutConfirmOpen(false);
+          } finally {
+            setSigningOut(false);
+          }
+        }}
       />
     </div>
   );

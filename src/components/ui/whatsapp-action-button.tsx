@@ -98,10 +98,10 @@ export function WhatsAppActionButton({
 
   const triggerStyles =
     variant === "icon"
-      ? "inline-flex h-8 items-center justify-center gap-0.5 rounded-md px-1.5 text-tone-collected hover:bg-tone-collected-accent/15 transition-colors cursor-pointer"
+      ? "inline-flex h-8 items-center justify-center gap-0.5 rounded-full px-2 text-[var(--cb-up)] hover:bg-[var(--cb-up-soft)] transition-colors cursor-pointer"
       : variant === "compact"
-        ? "inline-flex h-7 items-center gap-1 rounded-md border border-tone-collected-accent/35 bg-tone-collected-accent/12 px-2 text-[11px] font-semibold text-tone-collected hover:bg-tone-collected-accent/20 transition-colors shrink-0 cursor-pointer"
-        : "inline-flex h-8 items-center justify-center gap-1 rounded-md border border-tone-collected-accent/35 bg-tone-collected-accent/12 px-2.5 text-xs font-semibold text-tone-collected hover:bg-tone-collected-accent/20 transition-colors shrink-0 cursor-pointer";
+        ? "inline-flex h-7 items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--cb-up)_30%,transparent)] bg-[var(--cb-up-soft)] px-2.5 text-[11px] font-semibold text-[var(--cb-up)] hover:brightness-95 transition-all shrink-0 cursor-pointer"
+        : "inline-flex h-7.5 items-center justify-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--cb-up)_30%,transparent)] bg-[var(--cb-up-soft)] px-3 text-xs font-semibold text-[var(--cb-up)] hover:brightness-95 transition-all shrink-0 cursor-pointer";
 
   const iconSize = variant === "compact" ? "h-3 w-3" : "h-3.5 w-3.5";
 

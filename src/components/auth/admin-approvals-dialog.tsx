@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import {
-  AlertTriangle,
   Check,
   Clock,
   Loader2,
@@ -10,6 +9,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InfoHint } from "@/components/ui/tooltip";
@@ -17,7 +17,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -134,9 +133,9 @@ export function AdminApprovalsDialog({
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-4xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-          <DialogHeader className="border-b border-border/60 pb-3">
-            <div className="flex items-start gap-3 pr-6">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+          <DialogHeader className="border-b border-[var(--cb-line)] pb-3.5">
+            <div className="flex items-start gap-3 pr-8">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)]">
                 <ShieldCheck className="h-5 w-5" />
               </div>
               <div>
@@ -184,11 +183,11 @@ export function AdminApprovalsDialog({
           )}
 
           {filteredRequests.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+            <div className="rounded-[18px] border border-dashed border-[var(--cb-line-2)] bg-[var(--cb-surface-2)] p-8 text-center text-sm text-muted-foreground">
               No {filter === "all" ? "" : `${filter} `}access requests yet.
             </div>
           ) : (
-            <div className="rounded-lg border overflow-auto min-h-0 flex-1">
+            <div className="rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] overflow-auto min-h-0 flex-1">
               {/* Mobile Cards (< md) */}
               <div className="md:hidden divide-y divide-border">
                 {filteredRequests.map((req) => {
@@ -376,57 +375,28 @@ export function AdminApprovalsDialog({
         </DialogContent>
       </Dialog>
 
-      <Dialog
+      <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(isOpen) => {
           if (!isOpen && busyUid === null) setDeleteTarget(null);
         }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader className="border-b border-border/60 pb-3">
-            <div className="flex items-start gap-3 pr-6">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive ring-1 ring-destructive/20">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-              <div>
-                <DialogTitle className="text-destructive">
-                  Delete Access Request?
-                </DialogTitle>
-                <DialogDescription className="mt-0.5">
-                  {deleteTarget ? (
-                    <>
-                      This will remove the approval record for{" "}
-                      <strong>{deleteTarget.email || deleteTarget.uid}</strong>. If
-                      they sign in again, a new pending request will be created.
-                    </>
-                  ) : null}
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busyUid !== null}
-              onClick={() => setDeleteTarget(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={busyUid !== null}
-              onClick={() => void confirmDelete()}
-            >
-              {busyUid !== null && (
-                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-              )}
-              Delete Record
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        tone="down"
+        icon={<Trash2 className="size-6" aria-hidden="true" />}
+        title="Delete Access Request?"
+        description={
+          deleteTarget ? (
+            <>
+              Removes the approval record for <strong>{deleteTarget.email || deleteTarget.uid}</strong>. Signing in again will create a new pending request.
+            </>
+          ) : (
+            ""
+          )
+        }
+        cancelLabel="Cancel"
+        confirmLabel="Yes, Delete"
+        loading={busyUid !== null}
+        onConfirm={confirmDelete}
+      />
     </>
   );
 }

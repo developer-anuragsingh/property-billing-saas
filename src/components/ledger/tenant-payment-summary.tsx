@@ -127,20 +127,23 @@ const COMPONENT_FILTERS: Array<{
   id: SummaryComponentFilter;
   label: string;
   tip: string;
+  Icon: typeof Users;
 }> = [
-  { id: "all", label: "All Tenants", tip: "Show every billed tenant in this range" },
-  { id: "rent_due", label: "Rent Due", tip: "Only tenants with unpaid monthly rent" },
+  { id: "all", label: "All Tenants", tip: "Show every billed tenant in this range", Icon: Users },
+  { id: "rent_due", label: "Rent Due", tip: "Only tenants with unpaid monthly rent", Icon: IndianRupee },
   {
     id: "electricity_due",
     label: "Electricity Due",
     tip: "Only tenants with unpaid electricity bills",
+    Icon: Zap,
   },
   {
     id: "maintenance_due",
     label: "Maintenance Due",
     tip: "Only tenants with unpaid maintenance charges",
+    Icon: Wrench,
   },
-  { id: "cleared", label: "Fully Cleared", tip: "Tenants with zero pending dues" },
+  { id: "cleared", label: "Fully Cleared", tip: "Tenants with zero pending dues", Icon: CheckCircle2 },
 ];
 
 function ComponentStatusPill({
@@ -403,7 +406,7 @@ export function TenantPaymentSummaryView({
                 <span>Timeframe:</span>
                 <InfoHint text="Filter payment totals across the selected lookback period." />
               </span>
-              <div className="inline-flex flex-wrap rounded-xl border border-border/70 bg-muted/50 p-1 gap-1 text-xs">
+              <div className="inline-flex flex-wrap rounded-full bg-[var(--cb-well)] p-[3px] gap-0.5 text-xs">
                 {SUMMARY_TIME_RANGES.map((opt) => {
                   const selected = timeRange === opt.id;
                   return (
@@ -411,17 +414,17 @@ export function TenantPaymentSummaryView({
                       <button
                         type="button"
                         onClick={() => setTimeRange(opt.id)}
-                        className={`relative px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors duration-200 ${
+                        className={`relative px-3 py-1 rounded-full font-semibold cursor-pointer transition-colors duration-200 ${
                           selected
-                            ? "text-primary-foreground"
-                            : "text-muted-foreground hover:text-foreground"
+                            ? "text-[var(--cb-on-pill)]"
+                            : "text-[var(--cb-muted)] hover:text-[var(--cb-text)]"
                         }`}
                       >
                         {selected && (
                           <m.span
                             layoutId="summary-timeframe-pill"
                             transition={SPRING_PILL}
-                            className="absolute inset-0 rounded-lg bg-primary shadow-xs"
+                            className="absolute inset-0 rounded-full bg-[var(--cb-pill)] shadow-xs"
                           />
                         )}
                         <span className="relative z-10">{opt.shortLabel}</span>
@@ -439,22 +442,22 @@ export function TenantPaymentSummaryView({
 
             {/* Property Scope Selector */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-xl border border-border/70 bg-muted/50 p-1 gap-1 text-xs">
+              <div className="inline-flex rounded-full bg-[var(--cb-well)] p-[3px] gap-0.5 text-xs">
                 <HoverTip text="View tenant totals only for the currently selected property">
                   <button
                     type="button"
                     onClick={() => onPropertyScopeChange("current")}
-                    className={`relative inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors duration-200 ${
+                    className={`relative inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold cursor-pointer transition-colors duration-200 ${
                       propertyScope === "current"
-                        ? "text-foreground"
-                        : "text-muted-foreground hover:text-foreground"
+                        ? "text-[var(--cb-text)]"
+                        : "text-[var(--cb-muted)] hover:text-[var(--cb-text)]"
                     }`}
                   >
                     {propertyScope === "current" && (
                       <m.span
                         layoutId="summary-scope-pill"
                         transition={SPRING_PILL}
-                        className="absolute inset-0 rounded-lg bg-card shadow-xs"
+                        className="absolute inset-0 rounded-full bg-[var(--cb-glass-3)] dark:bg-white/15 shadow-xs"
                       />
                     )}
                     <Building2 className="relative z-10 h-3.5 w-3.5" />
@@ -465,17 +468,17 @@ export function TenantPaymentSummaryView({
                   <button
                     type="button"
                     onClick={() => onPropertyScopeChange("all")}
-                    className={`relative inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors duration-200 ${
+                    className={`relative inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold cursor-pointer transition-colors duration-200 ${
                       propertyScope === "all"
-                        ? "text-foreground"
-                        : "text-muted-foreground hover:text-foreground"
+                        ? "text-[var(--cb-text)]"
+                        : "text-[var(--cb-muted)] hover:text-[var(--cb-text)]"
                     }`}
                   >
                     {propertyScope === "all" && (
                       <m.span
                         layoutId="summary-scope-pill"
                         transition={SPRING_PILL}
-                        className="absolute inset-0 rounded-lg bg-card shadow-xs"
+                        className="absolute inset-0 rounded-full bg-[var(--cb-glass-3)] dark:bg-white/15 shadow-xs"
                       />
                     )}
                     <Users className="relative z-10 h-3.5 w-3.5" />
@@ -486,9 +489,9 @@ export function TenantPaymentSummaryView({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/60">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--cb-line)]">
             {/* Component Status Filter Pills */}
-            <div className="inline-flex flex-wrap rounded-xl border border-border/70 bg-muted/40 p-1 gap-1 text-xs">
+            <div className="inline-flex flex-wrap rounded-full bg-[var(--cb-well)] p-[3px] gap-0.5 text-xs">
               {COMPONENT_FILTERS.map((opt) => {
                 const selected = componentFilter === opt.id;
                 return (
@@ -496,19 +499,20 @@ export function TenantPaymentSummaryView({
                     <button
                       type="button"
                       onClick={() => setComponentFilter(opt.id)}
-                      className={`relative px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors duration-200 ${
+                      className={`relative inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold cursor-pointer transition-colors duration-200 ${
                         selected
-                          ? "text-foreground"
-                          : "text-muted-foreground hover:text-foreground"
+                          ? "text-[var(--cb-text)]"
+                          : "text-[var(--cb-muted)] hover:text-[var(--cb-text)]"
                       }`}
                     >
                       {selected && (
                         <m.span
                           layoutId="summary-component-pill"
                           transition={SPRING_PILL}
-                          className="absolute inset-0 rounded-lg bg-card shadow-xs"
+                          className="absolute inset-0 rounded-full bg-[var(--cb-glass-3)] dark:bg-white/15 shadow-xs"
                         />
                       )}
+                      <opt.Icon className="relative z-10 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span className="relative z-10">{opt.label}</span>
                     </button>
                   </HoverTip>
@@ -519,19 +523,19 @@ export function TenantPaymentSummaryView({
             {/* Search, Sort, Deleted Units Toggle & CSV Export */}
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative w-52 sm:w-60">
-                <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="h-3.5 w-3.5 text-[var(--cb-faint)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search tenant, shop..."
-                  className="h-8 pl-8 pr-7 text-xs bg-background"
+                  className="h-8.5 rounded-full pl-8.5 pr-8 text-xs bg-[var(--cb-glass-2)]"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     aria-label="Clear search"
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--cb-faint)] hover:text-[var(--cb-text)] cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -547,10 +551,10 @@ export function TenantPaymentSummaryView({
                 >
                   <SelectTrigger
                     aria-label="Sort tenant summary"
-                    className="h-8 w-44 text-xs bg-background"
+                    className="h-8.5 w-44 text-xs"
                   >
                     <span className="inline-flex items-center gap-1.5 truncate">
-                      <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                      <ArrowUpDown className="h-3.5 w-3.5 text-[var(--cb-muted)] shrink-0" />
                       <SelectValue placeholder="Sort by">
                         {SORT_LABELS[sortBy]}
                       </SelectValue>
@@ -572,10 +576,10 @@ export function TenantPaymentSummaryView({
                 >
                   <SelectTrigger
                     aria-label="Default payment mode"
-                    className="h-8 w-28 text-xs bg-background"
+                    className="h-8.5 w-28 text-xs"
                   >
                     <span className="inline-flex items-center gap-1.5 truncate">
-                      <Wallet className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <Wallet className="h-3.5 w-3.5 text-[var(--cb-primary)] shrink-0" />
                       <SelectValue>{paymentMode}</SelectValue>
                     </span>
                   </SelectTrigger>
@@ -589,7 +593,7 @@ export function TenantPaymentSummaryView({
                 </Select>
               </HoverTip>
 
-              <div className="inline-flex items-center gap-2 rounded-lg border border-border/70 bg-background px-2.5 py-1 text-xs">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[var(--cb-line)] bg-[var(--cb-glass-2)] px-3 py-1 text-xs">
                 <PillSwitch
                   checked={includeRentInWhatsApp}
                   onCheckedChange={setIncludeRentInWhatsApp}
@@ -601,7 +605,7 @@ export function TenantPaymentSummaryView({
                 <InfoHint text="Keep Off to share only electricity & maintenance due on WhatsApp (matches PDF rule). Turn On to include pending rent." />
               </div>
 
-              <div className="inline-flex items-center gap-2 rounded-lg border border-border/70 bg-background px-2.5 py-1 text-xs">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[var(--cb-line)] bg-[var(--cb-glass-2)] px-3 py-1 text-xs">
                 <PillSwitch
                   checked={includeArchivedSpaces}
                   onCheckedChange={setIncludeArchivedSpaces}
@@ -745,7 +749,7 @@ export function TenantPaymentSummaryView({
 
       {/* Tenant Summary Table / Cards */}
       <Card className="overflow-hidden">
-        <CardHeader className="border-b border-border/60 bg-muted/25 py-3 px-4 flex flex-row flex-wrap items-center justify-between gap-2">
+        <CardHeader className="border-b border-[var(--cb-line)] bg-[var(--cb-surface-2)] py-3 px-4 flex flex-row flex-wrap items-center justify-between gap-2">
           <div className="flex items-start gap-2.5">
             <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
               <Users className="h-4 w-4" />
@@ -1134,17 +1138,24 @@ export function TenantPaymentSummaryView({
         }}
       >
         <DialogContent className="sm:max-w-md max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-          <DialogHeader className="shrink-0">
-            <DialogTitle>Record Partial Utility Payment</DialogTitle>
-            <DialogDescription>
-              {partialPayTarget
-                ? `#${partialPayTarget.shop} • ${partialPayTarget.businessName} (${formatMonthLabel(partialPayTarget.billingMonth)})`
-                : ""}
-            </DialogDescription>
+          <DialogHeader className="border-b border-[var(--cb-line)] pb-3.5 shrink-0">
+            <div className="flex items-start gap-3 pr-8">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)]">
+                <Wallet className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <DialogTitle>Record Partial Utility Payment</DialogTitle>
+                <DialogDescription className="mt-0.5">
+                  {partialPayTarget
+                    ? `#${partialPayTarget.shop} • ${partialPayTarget.businessName} (${formatMonthLabel(partialPayTarget.billingMonth)})`
+                    : ""}
+                </DialogDescription>
+              </div>
+            </div>
           </DialogHeader>
           {partialPayTarget && (
             <div className="min-h-0 flex-1 overflow-y-auto space-y-4 py-1 pr-1">
-              <div className="rounded-xl border border-border/70 bg-muted/25 p-3 space-y-1.5 text-xs">
+              <div className="rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-3.5 space-y-1.5 text-xs">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
                     Net Utility &amp; Maintenance Due:
@@ -1209,7 +1220,7 @@ export function TenantPaymentSummaryView({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-border/70 bg-background p-2.5 text-xs space-y-1">
+              <div className="rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-3.5 text-xs space-y-1">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
                     Remaining Utility Balance:
@@ -1242,6 +1253,7 @@ export function TenantPaymentSummaryView({
               disabled={savingPartial}
               onClick={() => setPartialPayTarget(null)}
             >
+              <X className="mr-1.5 h-4 w-4" aria-hidden="true" />
               Cancel
             </Button>
             <Button
@@ -1249,8 +1261,10 @@ export function TenantPaymentSummaryView({
               disabled={savingPartial}
               onClick={() => void confirmPartialPayment()}
             >
-              {savingPartial && (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              {savingPartial ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
               )}
               Save Payment
             </Button>

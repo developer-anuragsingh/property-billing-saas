@@ -1,19 +1,31 @@
 "use client";
 
+import { m } from "motion/react";
 import {
+  AlertCircle,
+  Building2,
   CheckCircle2,
   Clock,
   IndianRupee,
-  TrendingUp,
+  Info,
+  Users,
+  Wallet,
 } from "lucide-react";
 import { usePrivacy } from "@/components/privacy/privacy-provider";
+import {
+  CORBEL_BACK,
+  CORBEL_EXPO,
+  CORBEL_IN_OUT,
+  CorbelCount,
+  CorbelDelta,
+} from "@/components/ui/corbel-primitives";
 import { AnimatedINR } from "@/components/ui/animated-number";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { InfoHint } from "@/components/ui/tooltip";
+import { HoverTip } from "@/components/ui/tooltip";
 import {
   calculateDashboardMetrics,
   formatMonthLabel,
 } from "@/lib/billing-math";
+import { cn } from "@/lib/utils";
 import type { Invoice } from "@/types/billing";
 
 interface DashboardSummaryCardsProps {
@@ -21,6 +33,166 @@ interface DashboardSummaryCardsProps {
   latestInvoices: Invoice[];
   previousInvoices?: Invoice[];
   recentHistory?: Array<{ billingMonth: string; invoices: Invoice[] }>;
+}
+
+const fillY = (v: number, max: number) => (1 - Math.min(1, v / max)) * 100;
+
+function MiniBars({ values, delay }: { values: number[]; delay: number }) {
+  const safe = values.length > 0 ? values : [0, 0, 0];
+  const max = Math.max(1, ...safe);
+  return (
+    <span className="flex h-[42px] items-stretch gap-[5px]">
+      {safe.map((v, i) => (
+        <span
+          key={i}
+          className="cb-well relative w-[12px] overflow-hidden rounded-[5px]"
+        >
+          <m.span
+            className="absolute inset-0 rounded-[5px]"
+            style={{
+              background:
+                i === safe.length - 1 ? "var(--cb-primary)" : "var(--cb-c2)",
+            }}
+            initial={{ y: "100%" }}
+            animate={{ y: `${fillY(v * 0.92, max)}%` }}
+            transition={{
+              duration: 0.9,
+              ease: CORBEL_EXPO,
+              delay: delay + i * 0.07,
+            }}
+          />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function MiniSpark({ values, delay }: { values: number[]; delay: number }) {
+  const pts = values.length >= 2 ? values : [0, values[0] ?? 1];
+  const lo = Math.min(...pts) * 0.85;
+  const hi = Math.max(...pts, lo + 1);
+  const xy = pts.map(
+    (v, i) =>
+      [4 + i * (76 / Math.max(1, pts.length - 1)), 34 - ((v - lo) / (hi - lo)) * 28] as const
+  );
+  const line = xy
+    .map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`)
+    .join(" ");
+  const end = xy[xy.length - 1] ?? [80, 20];
+
+  return (
+    <svg viewBox="0 0 84 40" className="h-10 w-[84px] overflow-visible">
+      <m.path
+        d={line}
+        fill="none"
+        stroke="var(--cb-c1)"
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={{ pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={{ duration: 1.1, ease: CORBEL_IN_OUT, delay }}
+      />
+      <m.circle
+        cx={end[0]}
+        cy={end[1]}
+        r={3.2}
+        fill="var(--cb-surface)"
+        stroke="var(--cb-c1)"
+        strokeWidth={2.2}
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ duration: 0.45, ease: CORBEL_BACK, delay: delay + 0.9 }}
+      />
+    </svg>
+  );
+}
+
+function MiniRing({ share, delay }: { share: number; delay: number }) {
+  const clamped = Math.max(0, Math.min(1, share));
+  return (
+    <span className="relative h-[46px] w-[46px]">
+      <svg viewBox="0 0 44 44" className="h-full w-full -rotate-90">
+        <circle
+          cx="22"
+          cy="22"
+          r="17"
+          fill="none"
+          strokeWidth={5}
+          stroke="var(--cb-well)"
+        />
+        <m.circle
+          cx="22"
+          cy="22"
+          r="17"
+          fill="none"
+          strokeWidth={5}
+          stroke="var(--cb-c3)"
+          strokeLinecap="round"
+          initial={{ pathLength: 0 }}
+          animate={{ pathLength: clamped }}
+          transition={{ duration: 1.2, ease: CORBEL_IN_OUT, delay }}
+        />
+      </svg>
+      <b className="absolute inset-0 grid place-items-center text-[11px] font-semibold">
+        <CorbelCount
+          value={clamped * 100}
+          format={(n) => `${Math.round(n)}%`}
+          duration={1.1}
+          delay={delay}
+        />
+      </b>
+    </span>
+  );
+}
+
+function MiniEqualiser({
+  cleared,
+  partial,
+  unpaid,
+  delay,
+}: {
+  cleared: number;
+  partial: number;
+  unpaid: number;
+  delay: number;
+}) {
+  const total = Math.max(1, cleared + partial + unpaid);
+  const bars = [
+    0.45,
+    0.65,
+    0.52,
+    Math.max(0.2, cleared / total),
+    Math.max(0.2, (cleared + partial * 0.6) / total),
+    0.72,
+    0.58,
+    Math.max(0.25, cleared / total),
+  ];
+  return (
+    <span className="flex h-[42px] items-stretch gap-[3px]">
+      {bars.map((v, i) => (
+        <span
+          key={i}
+          className="cb-well relative w-[5px] overflow-hidden rounded-[3px]"
+        >
+          <m.span
+            className="absolute inset-0 rounded-[3px]"
+            style={{
+              background:
+                i === bars.length - 1 ? "var(--cb-primary)" : "var(--cb-c2)",
+            }}
+            initial={{ y: "100%" }}
+            animate={{ y: `${fillY(v, 1)}%` }}
+            transition={{
+              duration: 0.85,
+              ease: CORBEL_EXPO,
+              delay: delay + i * 0.04,
+            }}
+          />
+        </span>
+      ))}
+    </span>
+  );
 }
 
 export function DashboardSummaryCards({
@@ -34,223 +206,243 @@ export function DashboardSummaryCards({
   const prevMetrics = calculateDashboardMetrics(previousInvoices);
   const monthText = latestMonth ? formatMonthLabel(latestMonth) : "No Bills Yet";
 
-  const collectedPct =
+  const collectedShare =
     metrics.expectedRevenue > 0
-      ? Math.round((metrics.collected / metrics.expectedRevenue) * 100)
+      ? metrics.collected / metrics.expectedRevenue
       : 0;
-  const pendingPct = metrics.expectedRevenue > 0 ? Math.max(0, 100 - collectedPct) : 0;
+  const collectedPct = Math.round(collectedShare * 100);
+  const pendingShare =
+    metrics.expectedRevenue > 0
+      ? Math.max(0, metrics.outstanding / metrics.expectedRevenue)
+      : 0;
+  const pendingPct = Math.round(pendingShare * 100);
 
-  const hasPrevious = previousInvoices.length > 0 && prevMetrics.expectedRevenue > 0;
-  const momDeltaPct = hasPrevious
-    ? ((metrics.expectedRevenue - prevMetrics.expectedRevenue) /
-        prevMetrics.expectedRevenue) *
-      100
+  const hasPrevious =
+    previousInvoices.length > 0 && prevMetrics.expectedRevenue > 0;
+  const momDeltaRatio = hasPrevious
+    ? (metrics.expectedRevenue - prevMetrics.expectedRevenue) /
+      prevMetrics.expectedRevenue
     : null;
 
-  const sparkBars = [...recentHistory]
+  const sparkExpected = [...recentHistory]
     .slice(0, 6)
     .reverse()
     .map((m) => calculateDashboardMetrics(m.invoices).expectedRevenue);
-  const sparkMax = Math.max(1, ...sparkBars);
+
+  const sparkCollected = [...recentHistory]
+    .slice(0, 6)
+    .reverse()
+    .map((m) => calculateDashboardMetrics(m.invoices).collected);
 
   const rentPaidCount = latestInvoices.filter((i) => i.rentPaid).length;
   const pendingSpacesCount = latestInvoices.filter(
     (i) => !(i.rentPaid && i.electricityPaid && i.maintenancePaid)
   ).length;
-  const totalSpaces = Math.max(1, latestInvoices.length);
-  const clearedPct = (metrics.clearedCount / totalSpaces) * 100;
-  const partialPct = (metrics.partialCount / totalSpaces) * 100;
-  const unpaidPct = (metrics.unpaidCount / totalSpaces) * 100;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {/* 1. Expected Revenue + MoM Delta + Sparkline */}
-      <Card className="hover:border-primary/35 hover:shadow-[var(--card-shadow-hover)]">
-        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5">
-          <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground min-w-0">
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
-              <TrendingUp className="h-3.5 w-3.5" />
-            </span>
-            <span className="truncate whitespace-nowrap">Expected Revenue</span>
-            <InfoHint text="Total billed rent, electricity, and maintenance for the latest cycle." />
-          </CardTitle>
-          {momDeltaPct !== null ? (
-            <span
-              className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
-                momDeltaPct > 0.1
-                  ? "bg-tone-collected-accent/12 text-tone-collected"
-                  : momDeltaPct < -0.1
-                    ? "bg-tone-danger-accent/12 text-tone-danger"
-                    : "bg-muted text-muted-foreground"
-              }`}
-            >
-              {momDeltaPct > 0.1
-                ? `+${momDeltaPct.toFixed(1)}% MoM`
-                : momDeltaPct < -0.1
-                  ? `${momDeltaPct.toFixed(1)}% MoM`
-                  : "Steady MoM"}
-            </span>
-          ) : (
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-              Target
-            </span>
-          )}
-        </CardHeader>
-        <CardContent className="flex items-end justify-between gap-2">
-          <div>
-            <div className="text-2xl xl:text-[28px] font-semibold tracking-tight text-card-foreground tabular-nums leading-none">
+    <section
+      aria-label="Key billing figures"
+      className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+    >
+      {/* 1. Expected Revenue — Sky Tile */}
+      <m.article
+        className="cb-tile cb-sky grid min-w-0 gap-3 px-5 pb-4 pt-[18px]"
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.55, ease: CORBEL_BACK, delay: 0.06 }}
+        whileHover={{ y: -3, transition: { duration: 0.3, ease: CORBEL_BACK } }}
+      >
+        <h2 className="cb-muted flex items-center justify-between gap-2 text-[12.5px] font-semibold">
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <IndianRupee size={13} className="shrink-0 opacity-80" aria-hidden="true" />
+            Expected Revenue
+            <HoverTip text="Total billed rent, electricity, and maintenance for the latest cycle.">
+              <span className="cb-faint inline-grid place-items-center cursor-help">
+                <Info size={13} aria-hidden="true" />
+              </span>
+            </HoverTip>
+          </span>
+          <span className="rounded-full bg-white/45 px-2 py-0.5 text-[10px] font-bold">
+            {monthText}
+          </span>
+        </h2>
+        <div className="flex items-end justify-between gap-3">
+          <div className="grid min-w-0 gap-2">
+            <p className="whitespace-nowrap text-[24px] sm:text-[26px] font-semibold leading-[1.1] tracking-[-0.025em] tabular-nums">
               <AnimatedINR value={metrics.expectedRevenue} />
-            </div>
-            <p className="text-xs text-muted-foreground mt-2">
-              Rent + Utility ({monthText})
+            </p>
+            <p className="cb-faint flex flex-wrap items-center gap-1.5 text-[12px]">
+              {momDeltaRatio !== null ? (
+                <>
+                  <CorbelDelta value={momDeltaRatio} />
+                  <span>vs prev cycle</span>
+                </>
+              ) : (
+                <span>Rent + Utility target</span>
+              )}
             </p>
           </div>
+          <div className="flex h-11 w-[82px] flex-none items-end justify-end" aria-hidden="true">
+            <MiniBars values={sparkExpected.slice(-4)} delay={0.18} />
+          </div>
+        </div>
+        <div className="cb-muted flex items-center gap-1.5 border-t border-dashed border-[var(--cb-line-2)] pt-2.5 text-[12px] font-medium">
+          <Building2 size={13} className="shrink-0 opacity-75" aria-hidden="true" />
+          <span>
+            {latestInvoices.length} billed unit{latestInvoices.length === 1 ? "" : "s"} in cycle
+          </span>
+        </div>
+      </m.article>
 
-          {sparkBars.length > 1 && (
-            <svg
-              aria-hidden="true"
-              className="h-8 w-16 shrink-0 text-primary"
-              viewBox="0 0 64 32"
-              fill="currentColor"
-            >
-              {sparkBars.map((val, idx) => {
-                const barH = Math.max(5, Math.round((val / sparkMax) * 28));
-                const x = idx * 10 + 3;
-                const y = 30 - barH;
-                const opacity = 0.3 + ((idx + 1) / sparkBars.length) * 0.7;
-                return (
-                  <rect
-                    key={idx}
-                    x={x}
-                    y={y}
-                    width="6"
-                    height={barH}
-                    rx="2"
-                    opacity={opacity}
-                  />
-                );
-              })}
-            </svg>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* 2. Collected + Theme-Aware Progress Bar */}
-      <Card className="hover:border-tone-collected-accent/35 hover:shadow-[var(--card-shadow-hover)]">
-        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5">
-          <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground min-w-0">
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-tone-collected-accent/25 bg-tone-collected-accent/10 text-tone-collected">
-              <IndianRupee className="h-3.5 w-3.5" />
-            </span>
-            <span className="whitespace-nowrap">Collected</span>
-            <InfoHint text="Payments received so far in the latest billing cycle." />
-          </CardTitle>
-          <span className="shrink-0 whitespace-nowrap rounded-full bg-tone-collected-accent/12 px-2 py-0.5 text-[10px] font-semibold text-tone-collected tabular-nums">
+      {/* 2. Collected — Mint Tile */}
+      <m.article
+        className="cb-tile cb-mint grid min-w-0 gap-3 px-5 pb-4 pt-[18px]"
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.55, ease: CORBEL_BACK, delay: 0.13 }}
+        whileHover={{ y: -3, transition: { duration: 0.3, ease: CORBEL_BACK } }}
+      >
+        <h2 className="cb-muted flex items-center justify-between gap-2 text-[12.5px] font-semibold">
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <CheckCircle2 size={13} className="shrink-0 opacity-80" aria-hidden="true" />
+            Collected
+            <HoverTip text="Payments received so far in the latest billing cycle.">
+              <span className="cb-faint inline-grid place-items-center cursor-help">
+                <Info size={13} aria-hidden="true" />
+              </span>
+            </HoverTip>
+          </span>
+          <span className="rounded-full bg-white/55 px-2 py-0.5 text-[10px] font-bold tabular-nums">
             {collectedPct}%
           </span>
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl xl:text-[28px] font-semibold tracking-tight text-tone-collected tabular-nums leading-none">
-            <AnimatedINR value={metrics.collected} />
+        </h2>
+        <div className="flex items-end justify-between gap-3">
+          <div className="grid min-w-0 gap-2">
+            <p className="whitespace-nowrap text-[24px] sm:text-[26px] font-semibold leading-[1.1] tracking-[-0.025em] tabular-nums">
+              <AnimatedINR value={metrics.collected} />
+            </p>
+            <p className="cb-faint flex items-center gap-1.5 text-[12px]">
+              <CorbelDelta value={collectedShare} />
+              <span>of billed</span>
+            </p>
           </div>
-          <div className="mt-3 h-1.5 w-full rounded-full bg-muted overflow-hidden">
-            <div
-              className="h-full rounded-full bg-tone-collected-accent transition-all duration-300"
-              style={{ width: `${collectedPct}%` }}
-            />
+          <div className="flex h-11 w-[84px] flex-none items-end justify-end" aria-hidden="true">
+            <MiniSpark values={sparkCollected} delay={0.24} />
           </div>
-          <p className="text-xs text-muted-foreground mt-1.5 tabular-nums">
+        </div>
+        <div className="cb-muted flex items-center gap-1.5 border-t border-dashed border-[var(--cb-line-2)] pt-2.5 text-[12px] font-medium tabular-nums">
+          <Wallet size={13} className="shrink-0 opacity-75" aria-hidden="true" />
+          <span>
             {rentPaidCount} of {latestInvoices.length} rent components paid
-          </p>
-        </CardContent>
-      </Card>
+          </span>
+        </div>
+      </m.article>
 
-      {/* 3. Outstanding + Theme-Aware Pending Ratio Bar */}
-      <Card className="hover:border-tone-outstanding-accent/35 hover:shadow-[var(--card-shadow-hover)]">
-        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5">
-          <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground min-w-0">
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-tone-outstanding-accent/25 bg-tone-outstanding-accent/10 text-tone-outstanding">
-              <Clock className="h-3.5 w-3.5" />
-            </span>
-            <span className="whitespace-nowrap">Outstanding</span>
-            <InfoHint text="Remaining unpaid dues across rent, electricity, and maintenance." />
-          </CardTitle>
-          <span className="shrink-0 whitespace-nowrap rounded-full bg-tone-outstanding-accent/12 px-2 py-0.5 text-[10px] font-semibold text-tone-outstanding tabular-nums">
+      {/* 3. Outstanding — Lemon Tile */}
+      <m.article
+        className="cb-tile cb-lemon grid min-w-0 gap-3 px-5 pb-4 pt-[18px]"
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.55, ease: CORBEL_BACK, delay: 0.2 }}
+        whileHover={{ y: -3, transition: { duration: 0.3, ease: CORBEL_BACK } }}
+      >
+        <h2 className="cb-muted flex items-center justify-between gap-2 text-[12.5px] font-semibold">
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Clock size={13} className="shrink-0 opacity-80" aria-hidden="true" />
+            Outstanding
+            <HoverTip text="Remaining unpaid dues across rent, electricity, and maintenance.">
+              <span className="cb-faint inline-grid place-items-center cursor-help">
+                <Info size={13} aria-hidden="true" />
+              </span>
+            </HoverTip>
+          </span>
+          <span className="rounded-full bg-white/55 px-2 py-0.5 text-[10px] font-bold tabular-nums">
             {pendingPct}% left
           </span>
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl xl:text-[28px] font-semibold tracking-tight text-tone-outstanding tabular-nums leading-none">
-            <AnimatedINR value={metrics.outstanding} />
+        </h2>
+        <div className="flex items-end justify-between gap-3">
+          <div className="grid min-w-0 gap-2">
+            <p className="whitespace-nowrap text-[24px] sm:text-[26px] font-semibold leading-[1.1] tracking-[-0.025em] tabular-nums">
+              <AnimatedINR value={metrics.outstanding} />
+            </p>
+            <p className="cb-faint flex items-center gap-1.5 text-[12px]">
+              <CorbelDelta value={-pendingShare} points />
+              <span>pending</span>
+            </p>
           </div>
-          <div className="mt-3 h-1.5 w-full rounded-full bg-muted overflow-hidden">
-            <div
-              className="h-full rounded-full bg-tone-outstanding-accent transition-all duration-300"
-              style={{ width: `${pendingPct}%` }}
-            />
+          <div className="flex h-11 w-[50px] flex-none items-end justify-end" aria-hidden="true">
+            <MiniRing share={collectedShare} delay={0.3} />
           </div>
-          <p className="text-xs text-muted-foreground mt-1.5 tabular-nums">
+        </div>
+        <div className="cb-muted flex items-center gap-1.5 border-t border-dashed border-[var(--cb-line-2)] pt-2.5 text-[12px] font-medium tabular-nums">
+          {pendingSpacesCount === 0 ? (
+            <CheckCircle2 size={13} className="shrink-0 opacity-75" aria-hidden="true" />
+          ) : (
+            <AlertCircle size={13} className="shrink-0 opacity-75" aria-hidden="true" />
+          )}
+          <span>
             {pendingSpacesCount === 0
               ? "All dues settled"
               : `Pending across ${pendingSpacesCount} space${pendingSpacesCount === 1 ? "" : "s"}`}
-          </p>
-        </CardContent>
-      </Card>
+          </span>
+        </div>
+      </m.article>
 
-      {/* 4. Tenant Clearance + 3-Segment Proportional Bar */}
-      <Card className="hover:border-primary/35 hover:shadow-[var(--card-shadow-hover)]">
-        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5">
-          <CardTitle className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground min-w-0">
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-            </span>
-            <span className="whitespace-nowrap">Tenant Clearance</span>
-            <InfoHint text="Share of spaces that have paid all three bill components." />
-          </CardTitle>
-          <span className="shrink-0 whitespace-nowrap text-[11px] font-mono text-muted-foreground tabular-nums">
+      {/* 4. Tenant Clearance — Coral Tile */}
+      <m.article
+        className="cb-tile cb-coral grid min-w-0 gap-3 px-5 pb-4 pt-[18px]"
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.55, ease: CORBEL_BACK, delay: 0.27 }}
+        whileHover={{ y: -3, transition: { duration: 0.3, ease: CORBEL_BACK } }}
+      >
+        <h2 className="cb-muted flex items-center justify-between gap-2 text-[12.5px] font-semibold">
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Users size={13} className="shrink-0 opacity-80" aria-hidden="true" />
+            Tenant Clearance
+            <HoverTip text="Share of spaces that have paid all three bill components.">
+              <span className="cb-faint inline-grid place-items-center cursor-help">
+                <Info size={13} aria-hidden="true" />
+              </span>
+            </HoverTip>
+          </span>
+          <span className="rounded-full bg-white/55 px-2 py-0.5 text-[10px] font-mono font-bold tabular-nums">
             {latestInvoices.length} unit{latestInvoices.length === 1 ? "" : "s"}
           </span>
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl xl:text-[28px] font-semibold tracking-tight text-card-foreground tabular-nums leading-none">
-            {metrics.clearedCount} / {latestInvoices.length}
+        </h2>
+        <div className="flex items-end justify-between gap-3">
+          <div className="grid min-w-0 gap-2">
+            <p className="whitespace-nowrap text-[24px] sm:text-[26px] font-semibold leading-[1.1] tracking-[-0.025em] tabular-nums">
+              {metrics.clearedCount} / {latestInvoices.length}
+            </p>
+            <p className="cb-faint text-[12px] font-medium">
+              {metrics.partialCount} partial · {metrics.unpaidCount} unpaid
+            </p>
           </div>
-          <div className="mt-3 flex h-1.5 w-full gap-0.5 rounded-full bg-muted overflow-hidden">
-            {clearedPct > 0 && (
-              <div
-                className="h-full bg-tone-collected-accent transition-all"
-                style={{ width: `${clearedPct}%` }}
-              />
-            )}
-            {partialPct > 0 && (
-              <div
-                className="h-full bg-tone-outstanding-accent transition-all"
-                style={{ width: `${partialPct}%` }}
-              />
-            )}
-            {unpaidPct > 0 && (
-              <div
-                className="h-full bg-tone-danger-accent transition-all"
-                style={{ width: `${unpaidPct}%` }}
-              />
-            )}
+          <div className="flex h-11 w-[72px] flex-none items-end justify-end" aria-hidden="true">
+            <MiniEqualiser
+              cleared={metrics.clearedCount}
+              partial={metrics.partialCount}
+              unpaid={metrics.unpaidCount}
+              delay={0.35}
+            />
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
-            <span className="inline-flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-tone-collected-accent" />
-              {metrics.clearedCount} cleared
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-tone-outstanding-accent" />
-              {metrics.partialCount} partial
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-tone-danger-accent" />
-              {metrics.unpaidCount} unpaid
-            </span>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+        </div>
+        <div className="cb-muted flex items-center gap-3 border-t border-dashed border-[var(--cb-line-2)] pt-2.5 text-[11.5px] font-medium tabular-nums">
+          <span className={cn("inline-flex items-center gap-1")}>
+            <span className="h-2 w-2 rounded-full bg-[var(--cb-up)]" />
+            {metrics.clearedCount} cleared
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-[var(--cb-warn)]" />
+            {metrics.partialCount} partial
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-[var(--cb-down)]" />
+            {metrics.unpaidCount} unpaid
+          </span>
+        </div>
+      </m.article>
+    </section>
   );
 }

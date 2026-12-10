@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import { CheckCircle2, FileJson, Loader2, Upload } from "lucide-react";
+import { CheckCircle2, FileJson, Loader2, Upload, X } from "lucide-react";
 import { InfoHint } from "@/components/ui/tooltip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -99,9 +99,9 @@ export function ImportV20Dialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-        <DialogHeader className="border-b border-border/60 pb-3">
-          <div className="flex items-start gap-3 pr-6">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+        <DialogHeader className="border-b border-[var(--cb-line)] pb-3.5">
+          <div className="flex items-start gap-3 pr-8">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)]">
               <Upload className="h-5 w-5" />
             </div>
             <div>
@@ -159,7 +159,7 @@ export function ImportV20Dialog({
           </div>
 
           {preview && (
-            <div className="rounded-lg border bg-muted/40 p-3 space-y-2 text-xs">
+            <div className="rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-4 space-y-2 text-xs">
               <div className="flex items-center gap-1.5 font-semibold text-sm text-tone-collected">
                 <CheckCircle2 className="h-4 w-4" />
                 <span>Ready to Import</span>
@@ -205,6 +205,7 @@ export function ImportV20Dialog({
               disabled={importing}
               onClick={() => onOpenChange(false)}
             >
+              <X className="mr-1.5 h-4 w-4" aria-hidden="true" />
               Cancel
             </Button>
             <Button type="submit" disabled={!backup || importing}>

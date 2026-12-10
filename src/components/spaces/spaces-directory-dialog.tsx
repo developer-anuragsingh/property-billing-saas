@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Building2, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { Building2, Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { HoverTip, InfoHint } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -106,13 +106,13 @@ export function SpacesDirectoryDialog({
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-5xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-          <DialogHeader className="border-b border-border/60 pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+          <DialogHeader className="border-b border-[var(--cb-line)] pb-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pr-10">
+              <div className="flex items-start gap-3 min-w-0 flex-1">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)]">
                   <Building2 className="h-5 w-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <DialogTitle className="flex items-center gap-1.5">
                     <span>Spaces &amp; Tenants Directory — {propertyName}</span>
                     <InfoHint text="Manage all shops, offices, monthly rents, and starting sub-meter readings." />
@@ -122,7 +122,7 @@ export function SpacesDirectoryDialog({
                   </DialogDescription>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <HoverTip text="Show or hide units previously marked as Deleted">
                   <Button
                     type="button"
@@ -130,12 +130,17 @@ export function SpacesDirectoryDialog({
                     size="sm"
                     onClick={() => setShowDeleted((v) => !v)}
                   >
+                    {showDeleted ? (
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
                     {showDeleted ? "Hide Deleted" : "Show Deleted"}
                   </Button>
                 </HoverTip>
                 <HoverTip text="Add a new shop or office unit to this property">
                   <Button type="button" size="sm" onClick={openAddModal}>
-                    <Plus className="mr-1.5 h-4 w-4" />
+                    <Plus className="h-4 w-4" aria-hidden="true" />
                     Add Space
                   </Button>
                 </HoverTip>
@@ -143,7 +148,7 @@ export function SpacesDirectoryDialog({
             </div>
           </DialogHeader>
 
-          <div className="overflow-auto min-h-0 flex-1 rounded-xl border border-border/80 bg-card/50">
+          <div className="overflow-auto min-h-0 flex-1 rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)]">
             {/* Mobile Stacked Directory (< md) */}
             <div className="md:hidden divide-y divide-border">
               {visibleSpaces.length === 0 ? (
@@ -366,51 +371,25 @@ export function SpacesDirectoryDialog({
         />
       )}
 
-      <Dialog
+      <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(next) => {
           if (!next && !deleting) setDeleteTarget(null);
         }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader className="border-b border-border/60 pb-3">
-            <div className="flex items-start gap-3 pr-6">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive ring-1 ring-destructive/20">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-              <div>
-                <DialogTitle>Delete Space #{deleteTarget?.shop}?</DialogTitle>
-                <DialogDescription className="mt-1">
-                  Are you sure you want to mark{" "}
-                  <strong>{deleteTarget?.businessName}</strong> ({deleteTarget?.name})
-                  as <strong>Deleted</strong>? It will be excluded from future
-                  monthly billing, while past invoices remain intact. You can
-                  restore it anytime via <strong>Show Deleted</strong>.
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={deleting}
-              onClick={() => setDeleteTarget(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={deleting}
-              onClick={confirmDeleteSpace}
-            >
-              {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Confirm Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        tone="down"
+        icon={<Trash2 className="size-6" aria-hidden="true" />}
+        title={`Delete Space #${deleteTarget?.shop ?? ""}?`}
+        description={
+          <>
+            Marks <strong>{deleteTarget?.businessName}</strong> ({deleteTarget?.name}) as{" "}
+            <strong>Deleted</strong> and excludes it from future billing while keeping past invoices intact.
+          </>
+        }
+        cancelLabel="Keep Space"
+        confirmLabel="Yes, Delete"
+        loading={deleting}
+        onConfirm={confirmDeleteSpace}
+      />
     </>
   );
 }

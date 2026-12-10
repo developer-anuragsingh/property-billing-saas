@@ -3,11 +3,14 @@
 import { useState, type FormEvent } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   Building2,
   Check,
   Loader2,
   Pencil,
   Plus,
+  QrCode,
+  Tag,
   Trash2,
   X,
 } from "lucide-react";
@@ -264,9 +267,9 @@ export function PropertyModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-        <DialogHeader className="border-b border-border/60 pb-3">
-          <div className="flex items-start gap-3 pr-6">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+        <DialogHeader className="border-b border-[var(--cb-line)] pb-3.5">
+          <div className="flex items-start gap-3 pr-8">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)]">
               <Building2 className="h-5 w-5" />
             </div>
             <div>
@@ -291,8 +294,8 @@ export function PropertyModal({
         {pendingSave ? (
           <div className="flex flex-col flex-1 min-h-0 gap-4">
             <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
-              <div className="rounded-xl border border-tone-outstanding-accent/35 bg-tone-outstanding-accent/10 p-3.5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-tone-outstanding">
+              <div className="rounded-[18px] border border-[color-mix(in_srgb,var(--cb-warn)_30%,transparent)] bg-[var(--cb-warn-soft)]/55 p-4 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--cb-warn)]">
                   <AlertTriangle className="h-4 w-4 shrink-0" />
                   <span>You are updating existing property settings:</span>
                 </div>
@@ -311,6 +314,7 @@ export function PropertyModal({
                 disabled={saving}
                 onClick={() => setPendingSave(null)}
               >
+                <ArrowLeft className="mr-1.5 h-4 w-4" aria-hidden="true" />
                 Back to Edit
               </Button>
               <Button
@@ -318,7 +322,11 @@ export function PropertyModal({
                 disabled={saving}
                 onClick={() => void executeSave(pendingSave.payload)}
               >
-                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {saving ? (
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                )}
                 Confirm &amp; Save
               </Button>
             </DialogFooter>
@@ -346,8 +354,9 @@ export function PropertyModal({
             />
           </div>
 
-          <div className="rounded-xl border border-border/80 bg-muted/25 p-3.5 space-y-3">
+          <div className="rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-4 space-y-3">
             <div className="text-xs font-semibold flex items-center gap-1.5">
+              <QrCode className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
               <span>Billing &amp; UPI QR Settings</span>
               <InfoHint text="Sets this property's default maintenance fee and prints a scannable UPI QR code on tenant PDFs." />
             </div>
@@ -395,9 +404,10 @@ export function PropertyModal({
             </div>
           </div>
 
-          <div className="rounded-xl border border-border/80 bg-muted/25 p-3.5 space-y-2.5">
+          <div className="rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-semibold flex items-center gap-1.5">
+                <Tag className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
                 <span>Deduction Presets Catalog (Optional)</span>
                 <InfoHint text="Reusable deduction templates (e.g., Cleaning Cash Paid) for fast 1-click assignment to tenants or bills." />
               </div>
@@ -547,7 +557,7 @@ export function PropertyModal({
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/35 p-3.5">
+          <div className="flex items-center justify-between gap-3 rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-4">
             <div>
               <div className="flex items-center gap-1.5 text-xs font-semibold">
                 <span>
@@ -572,7 +582,7 @@ export function PropertyModal({
           </div>
 
           {property && onDelete && (
-            <div className="rounded-xl border border-tone-danger-accent/25 bg-tone-danger-accent/5 p-3.5 space-y-2">
+            <div className="rounded-[18px] border border-[color-mix(in_srgb,var(--cb-down)_26%,transparent)] bg-[var(--cb-down-soft)]/50 p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-tone-danger">
@@ -635,10 +645,15 @@ export function PropertyModal({
               onClick={() => onOpenChange(false)}
               disabled={saving || deleting}
             >
+              <X className="mr-1.5 h-4 w-4" aria-hidden="true" />
               Cancel
             </Button>
             <Button type="submit" disabled={saving || deleting}>
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {saving ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              )}
               {property ? "Save Changes" : "Create Property"}
             </Button>
           </DialogFooter>

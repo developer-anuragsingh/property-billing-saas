@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./tweakcn-themes.css";
+@import "./corbel-surface.css";
 
 @custom-variant dark (&:is(.dark *));
 

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
+import { LazyMotion, MotionConfig, domMax } from "motion/react";
 
 export const SILK_EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -19,12 +19,12 @@ export const SPRING_SOFT = {
 } as const;
 
 /**
- * Provides lightweight async Motion features (~5 KB initial) across the workspace
- * while automatically honoring the user's OS reduced-motion preference.
+ * Provides async Motion features across the workspace while automatically
+ * honoring the user's OS reduced-motion preference.
  */
 export function MotionProvider({ children }: { children: ReactNode }) {
   return (
-    <LazyMotion features={domAnimation} strict>
+    <LazyMotion features={domMax} strict>
       <MotionConfig
         reducedMotion="user"
         transition={{ duration: 0.32, ease: SILK_EASE }}

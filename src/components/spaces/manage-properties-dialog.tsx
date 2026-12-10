@@ -2,14 +2,17 @@
 
 import { useMemo, useState } from "react";
 import {
-  AlertTriangle,
+  Archive,
   Building2,
+  CheckCircle2,
+  Layers,
   Loader2,
   Pencil,
   Plus,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { HoverTip, InfoHint } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +20,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -121,14 +123,14 @@ export function ManagePropertiesDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-        <DialogHeader className="border-b border-border/60 pb-3">
-          <div className="flex flex-wrap items-start justify-between gap-3 pr-8">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+      <DialogContent className="sm:max-w-4xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
+        <DialogHeader className="border-b border-[var(--cb-line)] pb-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pr-10">
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)]">
                 <SlidersHorizontal className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <DialogTitle className="flex items-center gap-1.5">
                   <span>Manage Properties</span>
                   <InfoHint text="Switch properties between Active and Inactive, or edit their name and address." />
@@ -138,19 +140,21 @@ export function ManagePropertiesDialog({
                 </DialogDescription>
               </div>
             </div>
-            <HoverTip text="Create another commercial building or complex">
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  onOpenChange(false);
-                  onNewProperty();
-                }}
-              >
-                <Plus className="mr-1.5 h-4 w-4" />
-                New Property
-              </Button>
-            </HoverTip>
+            <div className="flex items-center gap-2 shrink-0">
+              <HoverTip text="Create another commercial building or complex">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    onOpenChange(false);
+                    onNewProperty();
+                  }}
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add Property
+                </Button>
+              </HoverTip>
+            </div>
           </div>
         </DialogHeader>
 
@@ -160,9 +164,16 @@ export function ManagePropertiesDialog({
             onValueChange={(v) => setFilter(v as "all" | "active" | "inactive")}
           >
             <TabsList>
-              <TabsTrigger value="all">All ({counts.total})</TabsTrigger>
-              <TabsTrigger value="active">Active ({counts.active})</TabsTrigger>
-              <TabsTrigger value="inactive">
+              <TabsTrigger value="all" className="gap-1.5">
+                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                All ({counts.total})
+              </TabsTrigger>
+              <TabsTrigger value="active" className="gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Active ({counts.active})
+              </TabsTrigger>
+              <TabsTrigger value="inactive" className="gap-1.5">
+                <Archive className="h-3.5 w-3.5" aria-hidden="true" />
                 Inactive ({counts.inactive})
               </TabsTrigger>
             </TabsList>
@@ -174,19 +185,34 @@ export function ManagePropertiesDialog({
         </div>
 
         {error && (
-          <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <div className="rounded-[16px] border border-[color-mix(in_srgb,var(--cb-down)_30%,transparent)] bg-[var(--cb-down-soft)]/55 px-3.5 py-2.5 text-xs text-[var(--cb-down)]">
             {error}
           </div>
         )}
 
         {visibleProperties.length === 0 ? (
-          <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-            {filter === "all"
-              ? "No properties created yet."
-              : `No ${filter} properties found.`}
+          <div className="rounded-[18px] border border-dashed border-[var(--cb-line-2)] bg-[var(--cb-surface-2)] p-8 text-center space-y-3">
+            <p className="text-sm text-muted-foreground">
+              {filter === "all"
+                ? "No properties created yet."
+                : `No ${filter} properties found.`}
+            </p>
+            {filter === "all" && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  onOpenChange(false);
+                  onNewProperty();
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add Property
+              </Button>
+            )}
           </div>
         ) : (
-          <div className="rounded-xl border border-border/80 bg-card overflow-auto min-h-0 flex-1">
+          <div className="rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] overflow-auto min-h-0 flex-1">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -321,97 +347,46 @@ export function ManagePropertiesDialog({
       </DialogContent>
     </Dialog>
 
-      <Dialog
+      <ConfirmDialog
         open={Boolean(pendingToggle)}
         onOpenChange={(next) => {
           if (!next && !busyId) setPendingToggle(null);
         }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader className="border-b border-border/60 pb-3">
-            <div className="flex items-start gap-3 pr-6">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-tone-outstanding-accent/15 text-tone-outstanding ring-1 ring-tone-outstanding-accent/30">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-              <div>
-                <DialogTitle>
-                  {pendingToggle?.nextStatus === "Inactive"
-                    ? `Deactivate "${pendingToggle.property.name}"?`
-                    : `Activate "${pendingToggle?.property.name}"?`}
-                </DialogTitle>
-                <DialogDescription className="mt-1">
-                  {pendingToggle?.nextStatus === "Inactive"
-                    ? "This property will be hidden from the workspace dropdown while all spaces and past invoices remain safely archived."
-                    : "This property will become visible in the active workspace property dropdown again."}
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={Boolean(busyId)}
-              onClick={() => setPendingToggle(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              disabled={Boolean(busyId)}
-              onClick={() => void confirmToggleStatus()}
-            >
-              {Boolean(busyId) && (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              )}
-              Confirm Status Change
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        tone={pendingToggle?.nextStatus === "Inactive" ? "warn" : "up"}
+        title={
+          pendingToggle?.nextStatus === "Inactive"
+            ? `Deactivate "${pendingToggle.property.name}"?`
+            : `Activate "${pendingToggle?.property.name}"?`
+        }
+        description={
+          pendingToggle?.nextStatus === "Inactive"
+            ? "This property will be hidden from the workspace dropdown while all spaces and past invoices remain safely archived."
+            : "This property will become visible in the active workspace property dropdown again."
+        }
+        cancelLabel="Cancel"
+        confirmLabel={
+          pendingToggle?.nextStatus === "Inactive"
+            ? "Yes, Deactivate"
+            : "Yes, Activate"
+        }
+        loading={Boolean(busyId)}
+        onConfirm={confirmToggleStatus}
+      />
 
-      <Dialog
+      <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(next) => {
           if (!next && !deleting) setDeleteTarget(null);
         }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader className="border-b border-border/60 pb-3">
-            <div className="flex items-start gap-3 pr-6">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive ring-1 ring-destructive/20">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-              <div>
-                <DialogTitle>Delete &ldquo;{deleteTarget?.name}&rdquo;?</DialogTitle>
-                <DialogDescription className="mt-1">
-                  This empty property (0 spaces and 0 invoices) will be
-                  permanently deleted. This action cannot be undone.
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={deleting}
-              onClick={() => setDeleteTarget(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={deleting}
-              onClick={() => void confirmDelete()}
-            >
-              {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Confirm Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        tone="down"
+        icon={<Trash2 className="size-6" aria-hidden="true" />}
+        title={<>Delete &ldquo;{deleteTarget?.name}&rdquo;?</>}
+        description="This empty property (0 spaces and 0 invoices) will be permanently deleted. This action cannot be undone."
+        cancelLabel="Cancel"
+        confirmLabel="Yes, Delete"
+        loading={deleting}
+        onConfirm={confirmDelete}
+      />
     </>
   );
 }

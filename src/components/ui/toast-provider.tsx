@@ -59,20 +59,26 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.94 }}
               transition={SPRING_PILL}
-              className={`pointer-events-auto flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-medium shadow-lg backdrop-blur ${
+              className={`pointer-events-auto flex items-center gap-2.5 rounded-full py-2.5 pl-2.5 pr-4 text-xs sm:text-[13px] font-semibold shadow-[var(--cb-shadow-pop)] backdrop-blur-md ${
                 item.variant === "error"
-                  ? "bg-destructive text-destructive-foreground border-destructive"
+                  ? "bg-[var(--cb-down)] text-white"
                   : item.variant === "info"
-                    ? "bg-card text-card-foreground border-border"
-                    : "bg-primary text-primary-foreground border-primary/80"
+                    ? "bg-[var(--cb-float)] text-[var(--cb-text)] border border-[var(--cb-line)]"
+                    : "bg-[var(--cb-pill)] text-[var(--cb-on-pill)]"
               }`}
             >
               {item.variant === "error" ? (
-                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/20">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                </span>
               ) : item.variant === "info" ? (
-                <Info className="h-4 w-4 shrink-0 text-primary" />
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)]">
+                  <Info className="h-3.5 w-3.5" />
+                </span>
               ) : (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--cb-mint)] text-[#14202a]">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                </span>
               )}
               <span className="flex-1">{item.message}</span>
               <button

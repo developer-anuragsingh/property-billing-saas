@@ -92,5 +92,17 @@ describe("themes engine", () => {
     expect(prefs.enabledThemeIds).toEqual(["apple-glass", "ocean-breeze"]);
     expect(prefs.defaultThemeId).toBe("apple-glass");
     expect(prefs.activeThemeId).toBe("apple-glass");
+    expect(prefs.surfacePalette).toBe("pastel");
+  });
+
+  it("normalizes surfacePalette safely with pastel fallback", () => {
+    const valid = normalizeThemePreferences({ surfacePalette: "ocean" }, 3000);
+    expect(valid.surfacePalette).toBe("ocean");
+
+    const invalid = normalizeThemePreferences(
+      { surfacePalette: "unknown" as unknown as "pastel" },
+      3000
+    );
+    expect(invalid.surfacePalette).toBe("pastel");
   });
 });

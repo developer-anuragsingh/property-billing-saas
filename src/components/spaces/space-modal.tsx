@@ -4,6 +4,7 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { AnimatePresence, m } from "motion/react";
 import {
   AlertTriangle,
+  ArrowLeft,
   CalendarClock,
   Check,
   ChevronDown,
@@ -525,9 +526,9 @@ export function SpaceModal({
       }}
     >
       <DialogContent className="sm:max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-        <DialogHeader className="border-b border-border/60 pb-3">
-          <div className="flex items-start gap-3 pr-6">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+        <DialogHeader className="border-b border-[var(--cb-line)] pb-3.5">
+          <div className="flex items-start gap-3 pr-8">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)]">
               <Store className="h-5 w-5" />
             </div>
             <div>
@@ -553,8 +554,8 @@ export function SpaceModal({
         {pendingSave ? (
           <div className="flex flex-col flex-1 min-h-0 gap-4">
             <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
-              <div className="rounded-xl border border-tone-outstanding-accent/35 bg-tone-outstanding-accent/10 p-3.5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-tone-outstanding">
+              <div className="rounded-[18px] border border-[color-mix(in_srgb,var(--cb-warn)_30%,transparent)] bg-[var(--cb-warn-soft)]/55 p-4 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--cb-warn)]">
                   <AlertTriangle className="h-4 w-4 shrink-0" />
                   <span>You are updating existing tenant &amp; billing data:</span>
                 </div>
@@ -574,6 +575,7 @@ export function SpaceModal({
                 disabled={saving}
                 onClick={() => setPendingSave(null)}
               >
+                <ArrowLeft className="mr-1.5 h-4 w-4" aria-hidden="true" />
                 Back to Edit
               </Button>
               <Button
@@ -581,7 +583,11 @@ export function SpaceModal({
                 disabled={saving}
                 onClick={() => void executeSave(pendingSave.payload)}
               >
-                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {saving ? (
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                )}
                 Confirm &amp; Update Space
               </Button>
             </DialogFooter>
@@ -590,7 +596,7 @@ export function SpaceModal({
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 gap-3">
             <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
               {/* Pinned Core Identity & Billing Fields */}
-              <div className="rounded-xl border border-border/80 bg-muted/30 p-3 space-y-2.5">
+              <div className="rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-3.5 space-y-2.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="space-y-1.5">
                     <Label htmlFor="space-shop">Unit Type &amp; Space No.</Label>
@@ -707,10 +713,10 @@ export function SpaceModal({
               <div className="space-y-2">
                 {/* 1. WhatsApp Contacts */}
                 <div
-                  className={`rounded-xl border transition-colors overflow-hidden ${
+                  className={`rounded-[18px] border transition-colors overflow-hidden ${
                     openSection === "whatsapp"
-                      ? "border-primary/45 bg-card shadow-xs"
-                      : "border-border/80 bg-muted/20"
+                      ? "border-[var(--cb-primary)]/40 bg-[var(--cb-glass-2)] shadow-xs"
+                      : "border-[var(--cb-line)] bg-[var(--cb-surface-2)]"
                   }`}
                 >
                   <div
@@ -1011,10 +1017,10 @@ export function SpaceModal({
                   const activeTotal = activeRules.reduce((s, r) => s + r.amount, 0);
                   return (
                     <div
-                      className={`rounded-xl border transition-colors overflow-hidden ${
+                      className={`rounded-[18px] border transition-colors overflow-hidden ${
                         openSection === "deductions"
-                          ? "border-primary/45 bg-card shadow-xs"
-                          : "border-border/80 bg-muted/20"
+                          ? "border-[var(--cb-primary)]/40 bg-[var(--cb-glass-2)] shadow-xs"
+                          : "border-[var(--cb-line)] bg-[var(--cb-surface-2)]"
                       }`}
                     >
                       <div
@@ -1097,10 +1103,10 @@ export function SpaceModal({
 
                 {/* 3. Lease Dates */}
                 <div
-                  className={`rounded-xl border transition-colors overflow-hidden ${
+                  className={`rounded-[18px] border transition-colors overflow-hidden ${
                     openSection === "lease"
-                      ? "border-primary/45 bg-card shadow-xs"
-                      : "border-border/80 bg-muted/20"
+                      ? "border-[var(--cb-primary)]/40 bg-[var(--cb-glass-2)] shadow-xs"
+                      : "border-[var(--cb-line)] bg-[var(--cb-surface-2)]"
                   }`}
                 >
                   <button
@@ -1275,10 +1281,15 @@ export function SpaceModal({
                   onClick={() => onOpenChange(false)}
                   disabled={saving || deletingSpace}
                 >
+                  <X className="mr-1.5 h-4 w-4" aria-hidden="true" />
                   Cancel
                 </Button>
                 <Button type="submit" disabled={saving || deletingSpace}>
-                  {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {saving ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                  )}
                   {space ? "Save Space" : "Add Space"}
                 </Button>
               </div>

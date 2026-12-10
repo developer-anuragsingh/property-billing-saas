@@ -5,23 +5,32 @@ import { m } from "motion/react";
 import {
   ArrowRightLeft,
   Check,
+  CheckCircle2,
+  Clock,
   Copy,
   FileDown,
   FileSpreadsheet,
   Files,
+  Gauge,
   Grid3X3,
+  IndianRupee,
+  Layers,
   LayoutGrid,
   Loader2,
   Lock,
   Pencil,
   Plus,
+  ReceiptIndianRupee,
   Search,
   Share2,
   Table2,
   Trash2,
   Wallet,
+  Wrench,
   X,
+  Zap,
 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Accordion,
   AccordionContent,
@@ -488,35 +497,35 @@ export function MonthlyAccordionLedger({
 
   return (
     <>
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-xl border border-border/75 bg-card/85 backdrop-blur-sm px-4 py-3 shadow-[var(--card-shadow)]">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+      <div className="cb-pane flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-[22px] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <div className="relative w-full sm:w-64 shrink-0">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--cb-faint)]" />
             <Input
               type="text"
               placeholder="Search tenant, space, month..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 pr-7 h-8 text-xs bg-background/80"
+              className="pl-8.5 pr-8 h-8.5 rounded-full text-xs bg-[var(--cb-glass-2)]"
             />
             {searchQuery && (
               <button
                 type="button"
                 aria-label="Clear search"
                 onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--cb-faint)] hover:text-[var(--cb-text)] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          <div className="inline-flex flex-wrap rounded-lg border border-border/60 bg-muted/60 p-0.5 text-xs">
+          <div className="inline-flex flex-wrap rounded-full bg-[var(--cb-well)] p-[3px] text-xs">
             {(
               [
-                { id: "all", label: "All" },
-                { id: "pending", label: "Pending Dues" },
-                { id: "cleared", label: "Fully Cleared" },
+                { id: "all", label: "All", Icon: Layers },
+                { id: "pending", label: "Pending Dues", Icon: Clock },
+                { id: "cleared", label: "Fully Cleared", Icon: CheckCircle2 },
               ] as const
             ).map((item) => {
               const selected = statusFilter === item.id;
@@ -525,19 +534,20 @@ export function MonthlyAccordionLedger({
                   key={item.id}
                   type="button"
                   onClick={() => setStatusFilter(item.id)}
-                  className={`relative px-2.5 py-1 rounded-md font-semibold transition-colors duration-200 cursor-pointer ${
+                  className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-semibold transition-colors duration-200 cursor-pointer ${
                     selected
-                      ? "text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "text-[var(--cb-text)]"
+                      : "text-[var(--cb-muted)] hover:text-[var(--cb-text)]"
                   }`}
                 >
                   {selected && (
                     <m.span
                       layoutId="ledger-status-pill"
                       transition={SPRING_PILL}
-                      className="absolute inset-0 rounded-md bg-card shadow-sm"
+                      className="absolute inset-0 rounded-full bg-[var(--cb-glass-3)] dark:bg-white/15 shadow-xs"
                     />
                   )}
+                  <item.Icon className="relative z-10 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="relative z-10">{item.label}</span>
                 </button>
               );
@@ -555,10 +565,10 @@ export function MonthlyAccordionLedger({
               >
                 <SelectTrigger
                   aria-label="Default payment mode"
-                  className="h-8 w-28 text-xs bg-background/80"
+                  className="h-8.5 w-28 text-xs"
                 >
                   <span className="inline-flex items-center gap-1.5 truncate">
-                    <Wallet className="h-3.5 w-3.5 text-primary shrink-0" />
+                    <Wallet className="h-3.5 w-3.5 text-[var(--cb-primary)] shrink-0" />
                     <SelectValue>{paymentMode}</SelectValue>
                   </span>
                 </SelectTrigger>
@@ -574,7 +584,7 @@ export function MonthlyAccordionLedger({
             <InfoHint text="Payment mode stamped automatically when marking a bill Paid" />
           </div>
 
-          <div className="grid grid-cols-3 sm:inline-flex shrink-0 rounded-lg border border-border/60 bg-muted/60 p-0.5 text-xs">
+          <div className="grid grid-cols-3 sm:inline-flex shrink-0 rounded-full bg-[var(--cb-well)] p-[3px] text-xs">
           {(
             [
               {
@@ -603,17 +613,17 @@ export function MonthlyAccordionLedger({
                 <button
                   type="button"
                   onClick={() => setViewMode(id)}
-                  className={`relative inline-flex w-full sm:w-auto items-center justify-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-md font-semibold cursor-pointer transition-colors duration-200 whitespace-nowrap ${
+                  className={`relative inline-flex w-full sm:w-auto items-center justify-center gap-1.5 px-3 py-1.5 rounded-full font-semibold cursor-pointer transition-colors duration-200 whitespace-nowrap ${
                     selected
-                      ? "text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "text-[var(--cb-text)]"
+                      : "text-[var(--cb-muted)] hover:text-[var(--cb-text)]"
                   }`}
                 >
                   {selected && (
                     <m.span
                       layoutId="ledger-view-pill"
                       transition={SPRING_PILL}
-                      className="absolute inset-0 rounded-md bg-card shadow-sm"
+                      className="absolute inset-0 rounded-full bg-[var(--cb-glass-3)] dark:bg-white/15 shadow-xs"
                     />
                   )}
                   <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
@@ -671,36 +681,39 @@ export function MonthlyAccordionLedger({
             <AccordionItem
               key={billingMonth}
               value={billingMonth}
-              className="rounded-xl border border-border/75 bg-card px-4 sm:px-5"
+              className="cb-pane rounded-[22px] border-0 px-0 overflow-hidden"
             >
-              <AccordionTrigger className="hover:no-underline py-4">
+              <AccordionTrigger className="hover:no-underline px-4 sm:px-6 py-4">
                 <div className="flex flex-1 flex-wrap items-center justify-between gap-3 pr-3 text-left">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-base font-bold tracking-tight">
                       {formatMonthLabel(billingMonth)}
                     </span>
-                    <Badge variant="outline" className="font-mono text-[11px]">
+                    <Badge variant="outline" className="font-mono text-[11px] rounded-full">
                       {billingMonth}
                     </Badge>
                     {isLatest ? (
-                      <Badge className="bg-primary text-primary-foreground hover:bg-primary">
+                      <Badge className="rounded-full bg-[var(--cb-pill)] text-[var(--cb-on-pill)] hover:bg-[var(--cb-pill)]">
                         Latest
                       </Badge>
                     ) : (
-                      <Badge variant="outline" className="gap-1 text-muted-foreground">
+                      <Badge variant="outline" className="gap-1 rounded-full text-[var(--cb-muted)]">
                         <Lock className="h-3 w-3" />
                         Locked
                       </Badge>
                     )}
 
-                    <div className="hidden lg:inline-flex items-center gap-1.5 text-[11px] text-muted-foreground ml-1">
-                      <span className="px-1.5 py-0.5 rounded-md bg-muted/60">
+                    <div className="hidden lg:inline-flex items-center gap-1.5 text-[11px] text-[var(--cb-muted)] ml-1">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--cb-well)] font-medium">
+                        <IndianRupee className="h-3 w-3 opacity-75" aria-hidden="true" />
                         Rent {rentPaidCount}/{invoices.length}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded-md bg-muted/60">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--cb-well)] font-medium">
+                        <Zap className="h-3 w-3 opacity-75" aria-hidden="true" />
                         Elec {elecPaidCount}/{invoices.length}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded-md bg-muted/60">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--cb-well)] font-medium">
+                        <Wrench className="h-3 w-3 opacity-75" aria-hidden="true" />
                         Maint {maintPaidCount}/{invoices.length}
                       </span>
                     </div>
@@ -708,13 +721,13 @@ export function MonthlyAccordionLedger({
 
                   <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums">
                     <div className="hidden sm:flex items-center gap-2">
-                      <div className="h-1.5 w-16 rounded-full bg-muted overflow-hidden">
+                      <div className="h-2 w-16 rounded-full bg-[var(--cb-well)] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-tone-collected-accent"
+                          className="h-full rounded-full bg-[var(--cb-up)] transition-all duration-300"
                           style={{ width: `${monthPct}%` }}
                         />
                       </div>
-                      <span className="font-mono text-[11px] text-muted-foreground">
+                      <span className="font-mono text-[11px] text-[var(--cb-muted)] font-semibold">
                         {monthPct}%
                       </span>
                     </div>
@@ -731,28 +744,32 @@ export function MonthlyAccordionLedger({
                 </div>
               </AccordionTrigger>
 
-              <AccordionContent className="space-y-4 pt-2 pb-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/35 p-3">
+              <AccordionContent className="space-y-4 px-4 sm:px-6 pt-2 pb-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-3.5">
                   <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground tabular-nums">
-                    <span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <ReceiptIndianRupee className="h-3.5 w-3.5 text-[var(--cb-primary)]" aria-hidden="true" />
                       Master Bill:{" "}
                       <strong className="text-foreground">
                         {maskINR(sample?.masterTotal ?? 0)}
                       </strong>
                     </span>
-                    <span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <IndianRupee className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
                       Fixed:{" "}
                       <strong className="text-foreground">
                         {maskINR(sample?.masterFixed ?? 0)}
                       </strong>
                     </span>
-                    <span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Zap className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
                       Rate:{" "}
                       <strong className="text-foreground">
                         {maskINR(sample?.perUnitRate ?? 0, 2)}/kWh
                       </strong>
                     </span>
-                    <span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Gauge className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
                       Total Units:{" "}
                       <strong className="text-foreground">
                         {sample?.totalSubUnits ?? 0} kWh
@@ -835,7 +852,7 @@ export function MonthlyAccordionLedger({
                     onTogglePayment={handleToggle}
                   />
                 ) : viewMode === "table" ? (
-                  <div className="rounded-xl border border-border/80 bg-card shadow-[var(--card-shadow)] overflow-x-auto">
+                  <div className="cb-pane rounded-[22px] overflow-x-auto">
                     <Table>
                       <TableHeader>
                         <TableRow>
@@ -947,12 +964,12 @@ export function MonthlyAccordionLedger({
                                         onClick={() =>
                                           handleToggle(inv.id, field, !active)
                                         }
-                                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                                        className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
                                           lockedByCf
-                                            ? "opacity-60 cursor-not-allowed bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                            ? "opacity-60 cursor-not-allowed bg-[var(--cb-warn-soft)] text-[var(--cb-warn)] border-[color-mix(in_srgb,var(--cb-warn)_30%,transparent)]"
                                             : active
-                                              ? "cursor-pointer bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
-                                              : "cursor-pointer bg-muted/50 text-muted-foreground border-border hover:text-foreground"
+                                              ? "cursor-pointer bg-[var(--cb-up-soft)] text-[var(--cb-up)] border-[color-mix(in_srgb,var(--cb-up)_30%,transparent)]"
+                                              : "cursor-pointer bg-[var(--cb-well)] text-[var(--cb-muted)] border-[var(--cb-line)] hover:text-[var(--cb-text)]"
                                         }`}
                                       >
                                         {lockedByCf
@@ -1114,13 +1131,13 @@ export function MonthlyAccordionLedger({
                       return (
                         <Card
                           key={inv.id}
-                          className="flex flex-col justify-between hover:border-primary/35 hover:shadow-[var(--card-shadow-hover)]"
+                          className="flex flex-col justify-between hover:border-[var(--cb-primary)]/35 hover:shadow-[var(--cb-shadow-lift)] hover:-translate-y-0.5"
                         >
                           <CardHeader className="pb-2">
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="px-1.5 py-0.5 rounded-md bg-primary/10 text-primary text-[10px] font-bold font-mono shrink-0">
+                                  <span className="px-2 py-0.5 rounded-full bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)] text-[10px] font-bold font-mono shrink-0">
                                     #{inv.shop}
                                   </span>
                                   <CardTitle className="text-sm sm:text-base font-bold truncate">
@@ -1138,7 +1155,7 @@ export function MonthlyAccordionLedger({
                           <CardContent className="space-y-3.5 flex-1 flex flex-col justify-between">
                             <div className="space-y-3">
                               {/* Clean borderless meter metadata line */}
-                              <div className="flex items-center justify-between text-xs pb-2.5 border-b border-border/60">
+                              <div className="flex items-center justify-between text-xs pb-2.5 border-b border-[var(--cb-line)]">
                                 <span className="text-muted-foreground">
                                   Sub-meter ({inv.unitsConsumed} kWh)
                                 </span>
@@ -1149,9 +1166,10 @@ export function MonthlyAccordionLedger({
 
                               {/* Clean Amount Tiles (Rent only highlights emerald when PAID) */}
                               <div className="grid grid-cols-2 gap-2.5">
-                                <div className="rounded-xl border border-border/60 bg-muted/35 p-2.5">
+                                <div className="rounded-[16px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-3">
                                   <div className="flex items-center justify-between">
-                                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+                                    <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+                                      <Zap className="h-3 w-3 text-[var(--cb-primary)] shrink-0" aria-hidden="true" />
                                       Utility (PDF)
                                     </span>
                                     <span
@@ -1189,20 +1207,21 @@ export function MonthlyAccordionLedger({
                                 </div>
 
                                 <div
-                                  className={`rounded-xl border p-2.5 transition-colors ${
+                                  className={`rounded-[16px] border p-3 transition-colors ${
                                     inv.rentPaid
-                                      ? "border-tone-collected-accent/30 bg-tone-collected-accent/10"
-                                      : "border-border/60 bg-muted/35"
+                                      ? "border-[color-mix(in_srgb,var(--cb-up)_28%,transparent)] bg-[var(--cb-up-soft)]"
+                                      : "border-[var(--cb-line)] bg-[var(--cb-surface-2)]"
                                   }`}
                                 >
                                   <div className="flex items-center justify-between">
                                     <span
-                                      className={`text-[10px] uppercase tracking-wider font-semibold ${
+                                      className={`inline-flex items-center gap-1 text-[10px] uppercase tracking-wider font-semibold ${
                                         inv.rentPaid
                                           ? "text-tone-collected"
                                           : "text-muted-foreground"
                                       }`}
                                     >
+                                      <Lock className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
                                       Internal Rent
                                     </span>
                                     <span
@@ -1321,12 +1340,12 @@ export function MonthlyAccordionLedger({
                                         onClick={() =>
                                           handleToggle(inv.id, field, !active)
                                         }
-                                        className={`w-full inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                        className={`w-full inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-full text-[11px] font-semibold border transition-colors ${
                                           lockedByCf
-                                            ? "opacity-60 cursor-not-allowed bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                            ? "opacity-60 cursor-not-allowed bg-[var(--cb-warn-soft)] text-[var(--cb-warn)] border-[color-mix(in_srgb,var(--cb-warn)_30%,transparent)]"
                                             : active
-                                              ? "cursor-pointer bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
-                                              : "cursor-pointer bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/60"
+                                              ? "cursor-pointer bg-[var(--cb-up-soft)] text-[var(--cb-up)] border-[color-mix(in_srgb,var(--cb-up)_30%,transparent)]"
+                                              : "cursor-pointer bg-[var(--cb-glass-2)] text-[var(--cb-muted)] border-[var(--cb-line)] hover:text-[var(--cb-text)] hover:bg-[var(--cb-glass-3)]"
                                         }`}
                                       >
                                         {isBusy ? (
@@ -1461,7 +1480,7 @@ export function MonthlyAccordionLedger({
       )}
 
       {remainingMonthsCount > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card/70 px-4 py-3 text-xs">
+        <div className="cb-pane flex flex-wrap items-center justify-between gap-3 rounded-[22px] px-4 py-3 text-xs">
           <span className="text-muted-foreground">
             Showing latest <strong>{displayedMonths.length}</strong> of{" "}
             <strong>{monthEntriesWithFiltered.length}</strong> billing cycles
@@ -1498,20 +1517,24 @@ export function MonthlyAccordionLedger({
         }}
       >
         <DialogContent className="sm:max-w-md max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Wallet className="h-4 w-4 text-primary" />
-              <span>Record Partial Utility Payment</span>
-            </DialogTitle>
-            <DialogDescription>
-              {partialPayTarget
-                ? `#${partialPayTarget.shop} • ${partialPayTarget.businessName} (${formatMonthLabel(partialPayTarget.billingMonth)})`
-                : ""}
-            </DialogDescription>
+          <DialogHeader className="border-b border-[var(--cb-line)] pb-3.5 shrink-0">
+            <div className="flex items-start gap-3 pr-8">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)]">
+                <Wallet className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <DialogTitle>Record Partial Utility Payment</DialogTitle>
+                <DialogDescription className="mt-0.5">
+                  {partialPayTarget
+                    ? `#${partialPayTarget.shop} • ${partialPayTarget.businessName} (${formatMonthLabel(partialPayTarget.billingMonth)})`
+                    : ""}
+                </DialogDescription>
+              </div>
+            </div>
           </DialogHeader>
           {partialPayTarget && (
             <div className="space-y-3 overflow-y-auto min-h-0 py-1 text-sm">
-              <div className="rounded-lg border bg-muted/40 p-3 flex items-center justify-between">
+              <div className="rounded-[16px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-3.5 flex items-center justify-between">
                 <div>
                   <div className="text-xs text-muted-foreground">
                     Net Utility Total Due
@@ -1576,7 +1599,7 @@ export function MonthlyAccordionLedger({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-border/70 bg-background p-2.5 text-xs space-y-1">
+              <div className="rounded-[16px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-3 text-xs space-y-1">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Remaining Utility Balance:</span>
                   <span className="font-mono font-semibold text-amber-600 dark:text-amber-400">
@@ -1602,6 +1625,7 @@ export function MonthlyAccordionLedger({
               disabled={savingPartial}
               onClick={() => setPartialPayTarget(null)}
             >
+              <X className="mr-1.5 h-4 w-4" aria-hidden="true" />
               Cancel
             </Button>
             <Button
@@ -1609,52 +1633,35 @@ export function MonthlyAccordionLedger({
               disabled={savingPartial}
               onClick={confirmPartialPayment}
             >
-              {savingPartial && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {savingPartial ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              )}
               Save Payment
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog
+      <ConfirmDialog
         open={Boolean(voidTarget)}
         onOpenChange={(open) => {
           if (!open && !voiding) setVoidTarget(null);
         }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              Void {voidTarget ? formatMonthLabel(voidTarget.billingMonth) : ""}?
-            </DialogTitle>
-            <DialogDescription>
-              This will permanently delete all{" "}
-              <strong>{voidTarget?.invoices.length ?? 0}</strong> invoices for{" "}
-              <strong>{voidTarget?.billingMonth}</strong> and roll back each space&apos;s{" "}
-              <code>lastReading</code> to its previous reading.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={voiding}
-              onClick={() => setVoidTarget(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={voiding}
-              onClick={confirmVoid}
-            >
-              {voiding && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Confirm Void Month
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        tone="down"
+        title={`Void ${voidTarget ? formatMonthLabel(voidTarget.billingMonth) : ""}?`}
+        description={
+          <>
+            Permanently deletes all <strong>{voidTarget?.invoices.length ?? 0}</strong> invoices for{" "}
+            <strong>{voidTarget?.billingMonth}</strong> and rolls each space&apos;s meter back to its previous reading.
+          </>
+        }
+        cancelLabel="No, Keep"
+        confirmLabel="Void Month"
+        loading={voiding}
+        onConfirm={confirmVoid}
+      />
 
       <Dialog
         open={Boolean(editTarget)}
@@ -1663,13 +1670,20 @@ export function MonthlyAccordionLedger({
         }}
       >
         <DialogContent className="sm:max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-          <DialogHeader className="shrink-0">
-            <DialogTitle>Correct Utility Invoice</DialogTitle>
-            <DialogDescription>
-              {editTarget
-                ? `#${editTarget.shop} • ${editTarget.businessName} (${formatMonthLabel(editTarget.billingMonth)}) — existing Paid timestamps stay intact.`
-                : ""}
-            </DialogDescription>
+          <DialogHeader className="border-b border-[var(--cb-line)] pb-3.5 shrink-0">
+            <div className="flex items-start gap-3 pr-8">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)]">
+                <Pencil className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <DialogTitle>Correct Utility Invoice</DialogTitle>
+                <DialogDescription className="mt-0.5">
+                  {editTarget
+                    ? `#${editTarget.shop} • ${editTarget.businessName} (${formatMonthLabel(editTarget.billingMonth)}) — existing Paid timestamps stay intact.`
+                    : ""}
+                </DialogDescription>
+              </div>
+            </div>
           </DialogHeader>
           {editTarget &&
             (() => {
@@ -1752,7 +1766,7 @@ export function MonthlyAccordionLedger({
                   )}
 
                   {editAutoCfEntries.length > 0 && (
-                    <div className="rounded-xl border border-border/70 bg-muted/20 p-3 space-y-2 text-xs">
+                    <div className="rounded-[16px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-3 space-y-2 text-xs">
                       <div className="font-semibold text-muted-foreground">
                         Auto-Linked Prior Carry Forwards
                       </div>
@@ -1802,7 +1816,7 @@ export function MonthlyAccordionLedger({
                     </div>
                   )}
 
-                  <div className="rounded-xl border border-border/70 bg-muted/20 p-3 space-y-2">
+                  <div className="rounded-[16px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-3 space-y-2">
                     <div className="text-xs font-semibold text-muted-foreground">
                       Manual Carry Forward / Credit Adjustment (₹)
                     </div>
@@ -1826,7 +1840,7 @@ export function MonthlyAccordionLedger({
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-border/70 bg-muted/20 p-3 space-y-2.5">
+                  <div className="rounded-[16px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-3 space-y-2.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-muted-foreground">
                         Utility Deductions
@@ -1928,7 +1942,7 @@ export function MonthlyAccordionLedger({
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-primary/25 bg-primary/5 p-3 space-y-1 text-xs">
+                  <div className="rounded-[16px] border border-[var(--cb-primary)]/25 bg-[var(--cb-primary-soft)]/50 p-3.5 space-y-1 text-xs">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">
                         Units ({units} kWh × {formatINR(editTarget.perUnitRate, 2)}):
@@ -1975,6 +1989,7 @@ export function MonthlyAccordionLedger({
               disabled={savingEdit}
               onClick={() => setEditTarget(null)}
             >
+              <X className="mr-1.5 h-4 w-4" aria-hidden="true" />
               Cancel
             </Button>
             <Button
@@ -1982,7 +1997,11 @@ export function MonthlyAccordionLedger({
               disabled={savingEdit}
               onClick={() => void confirmInvoiceCorrection()}
             >
-              {savingEdit && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {savingEdit ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              )}
               Save Correction
             </Button>
           </DialogFooter>

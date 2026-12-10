@@ -18,18 +18,30 @@ import {
   pickNextThemeId,
   shouldRotateTheme,
   type ColorScheme,
+  type CorbelPalette,
   type IntervalMinutes,
   type RotationMode,
   type ThemeId,
   type ThemePreferences,
 } from "@/lib/themes";
 
+export type ThemeTransitionTarget =
+  | HTMLElement
+  | { currentTarget?: EventTarget | null }
+  | null
+  | undefined;
+
 interface ThemeContextValue {
   preferences: ThemePreferences;
   resolvedColorScheme: "light" | "dark";
+  surfacePalette: CorbelPalette;
   countdownLabel: string;
-  setColorScheme: (scheme: ColorScheme) => void;
-  toggleColorScheme: () => void;
+  setColorScheme: (
+    scheme: ColorScheme,
+    anchorOrEvent?: ThemeTransitionTarget
+  ) => void;
+  toggleColorScheme: (anchorOrEvent?: ThemeTransitionTarget) => void;
+  setSurfacePalette: (palette: CorbelPalette) => void;
   setDefaultTheme: (themeId: ThemeId) => void;
   setRotationMode: (mode: RotationMode) => void;
   setIntervalMinutes: (minutes: IntervalMinutes) => void;
@@ -53,12 +65,14 @@ function getSystemColorScheme(): "light" | "dark" {
 
 function applyThemeToDocument(
   themeId: ThemeId,
+  surfacePalette: CorbelPalette,
   resolvedScheme: "light" | "dark",
   preferenceScheme: ColorScheme
 ) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.setAttribute("data-theme", themeId);
+  root.setAttribute("data-corbel-palette", surfacePalette);
   root.classList.toggle("dark", resolvedScheme === "dark");
 
   const metaContent =
@@ -72,6 +86,69 @@ function applyThemeToDocument(
     document.head.appendChild(meta);
   }
   meta.content = metaContent;
+}
+
+function resolveAnchorElement(target?: ThemeTransitionTarget): HTMLElement | null {
+  if (!target || typeof HTMLElement === "undefined") return null;
+  if (target instanceof HTMLElement) return target;
+  if (
+    typeof target === "object" &&
+    "currentTarget" in target &&
+    target.currentTarget instanceof HTMLElement
+  ) {
+    return target.currentTarget;
+  }
+  return null;
+}
+
+function runCircularThemeTransition(
+  applyUpdate: () => void,
+  anchorOrEvent?: ThemeTransitionTarget
+) {
+  if (typeof document === "undefined" || typeof window === "undefined") {
+    applyUpdate();
+    return;
+  }
+  const anchorEl = resolveAnchorElement(anchorOrEvent);
+  const reduceMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  ).matches;
+  const doc = document as Document & {
+    startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+  };
+  if (!doc.startViewTransition || reduceMotion || !anchorEl) {
+    applyUpdate();
+    return;
+  }
+
+  const rect = anchorEl.getBoundingClientRect();
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  const endRadius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y)
+  );
+
+  doc
+    .startViewTransition(applyUpdate)
+    .ready.then(() => {
+      document.documentElement.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${endRadius}px at ${x}px ${y}px)`,
+          ],
+        },
+        {
+          duration: 580,
+          easing: "cubic-bezier(0.65, 0, 0.35, 1)",
+          pseudoElement: "::view-transition-new(root)",
+        }
+      );
+    })
+    .catch(() => {
+      // Progressive enhancement only
+    });
 }
 
 function readStoredPreferences(): ThemePreferences {
@@ -127,10 +204,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     applyThemeToDocument(
       preferences.activeThemeId,
+      preferences.surfacePalette,
       resolvedColorScheme,
       preferences.colorScheme
     );
-  }, [preferences.activeThemeId, preferences.colorScheme, resolvedColorScheme]);
+  }, [
+    preferences.activeThemeId,
+    preferences.surfacePalette,
+    preferences.colorScheme,
+    resolvedColorScheme,
+  ]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -171,12 +254,33 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     };
   }, [persistPreferences, toast]);
 
-  function setColorScheme(colorScheme: ColorScheme) {
-    persistPreferences({ ...preferences, colorScheme });
+  function setColorScheme(
+    colorScheme: ColorScheme,
+    anchorOrEvent?: ThemeTransitionTarget
+  ) {
+    const nextResolved: "light" | "dark" =
+      colorScheme === "system" ? systemScheme : colorScheme;
+    const commit = () => {
+      applyThemeToDocument(
+        prefsRef.current.activeThemeId,
+        prefsRef.current.surfacePalette,
+        nextResolved,
+        colorScheme
+      );
+      persistPreferences({ ...prefsRef.current, colorScheme });
+    };
+    runCircularThemeTransition(commit, anchorOrEvent);
   }
 
-  function toggleColorScheme() {
-    setColorScheme(resolvedColorScheme === "dark" ? "light" : "dark");
+  function toggleColorScheme(anchorOrEvent?: ThemeTransitionTarget) {
+    setColorScheme(
+      resolvedColorScheme === "dark" ? "light" : "dark",
+      anchorOrEvent
+    );
+  }
+
+  function setSurfacePalette(surfacePalette: CorbelPalette) {
+    persistPreferences({ ...prefsRef.current, surfacePalette });
   }
 
   function setDefaultTheme(themeId: ThemeId) {
@@ -343,9 +447,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       value={{
         preferences,
         resolvedColorScheme,
+        surfacePalette: preferences.surfacePalette,
         countdownLabel,
         setColorScheme,
         toggleColorScheme,
+        setSurfacePalette,
         setDefaultTheme,
         setRotationMode,
         setIntervalMinutes,

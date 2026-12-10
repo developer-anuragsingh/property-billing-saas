@@ -114,8 +114,8 @@ export function CollectionSummaryMatrix({
 }: CollectionSummaryMatrixProps) {
   const { maskINR } = usePrivacy();
   return (
-    <div className="rounded-xl border border-border/80 bg-card shadow-[var(--card-shadow)] overflow-hidden">
-      <div className="px-4 py-2.5 border-b bg-muted/35 flex items-center justify-between gap-2">
+    <div className="cb-pane rounded-[22px] overflow-hidden">
+      <div className="px-4 py-3 border-b border-[var(--cb-line)] bg-[var(--cb-surface-2)] flex items-center justify-between gap-2">
         <div className="text-xs sm:text-sm font-semibold">
           Collection Audit Matrix
           {onTogglePayment && (
@@ -171,7 +171,7 @@ export function CollectionSummaryMatrix({
                       }
                       title={lockedByCf ? cfTooltip : undefined}
                       onClick={() => onTogglePayment?.(inv.id, field, !paid)}
-                      className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 transition-colors ${
+                      className={`flex items-center justify-center gap-1.5 rounded-full border px-2.5 py-1.5 transition-colors ${
                         lockedByCf
                           ? "opacity-65 cursor-not-allowed bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/35"
                           : paid

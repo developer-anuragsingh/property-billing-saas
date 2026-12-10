@@ -3,15 +3,17 @@
 import { Fragment, useMemo, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
+  Check,
   ChevronDown,
   ChevronUp,
   Loader2,
   Lock,
   Plus,
-  Receipt,
+  ReceiptIndianRupee,
   SlidersHorizontal,
   Trash2,
   Unlock,
+  X,
 } from "lucide-react";
 import { InfoHint } from "@/components/ui/tooltip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -706,10 +708,10 @@ export function GenerateBillDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-5xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-        <DialogHeader className="border-b border-border/60 pb-3 shrink-0">
-          <div className="flex items-start gap-3 pr-6">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
-              <Receipt className="h-5 w-5" />
+        <DialogHeader className="border-b border-[var(--cb-line)] pb-3.5 shrink-0">
+          <div className="flex items-start gap-3 pr-8">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[var(--cb-primary-soft)] text-[var(--cb-primary-ink)]">
+              <ReceiptIndianRupee className="h-5 w-5" />
             </div>
             <div>
               <DialogTitle className="flex items-center gap-1.5">
@@ -780,7 +782,7 @@ export function GenerateBillDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-lg border bg-muted/40 p-3 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 rounded-[18px] border border-[var(--cb-line)] bg-[var(--cb-surface-2)] p-3.5 text-xs">
             <div>
               <div className="text-muted-foreground">Consumption Pool</div>
               <div className="font-semibold text-sm">
@@ -815,8 +817,8 @@ export function GenerateBillDialog({
           </div>
 
           {(adjustmentSummary.cfSpaces > 0 || adjustmentSummary.dedSpaces > 0) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2 text-amber-800 dark:text-amber-300">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-[color-mix(in_srgb,var(--cb-warn)_30%,transparent)] bg-[var(--cb-warn-soft)] px-3.5 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-[var(--cb-warn)]">
                 <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   Auto-applied utility adjustments:{" "}
@@ -830,7 +832,7 @@ export function GenerateBillDialog({
             </div>
           )}
 
-          <div className="md:overflow-auto md:flex-1 md:min-h-0 border rounded-md">
+          <div className="md:overflow-auto md:flex-1 md:min-h-0 border border-[var(--cb-line)] bg-[var(--cb-surface-2)] rounded-[18px]">
             {/* Mobile Space Reading Cards (< md) */}
             <div className="md:hidden divide-y divide-border">
               {activeSpaces.length === 0 ? (
@@ -1210,13 +1212,18 @@ export function GenerateBillDialog({
               onClick={() => onOpenChange(false)}
               disabled={submitting}
             >
+              <X className="mr-1.5 h-4 w-4" aria-hidden="true" />
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={submitting || validationErrors.length > 0}
             >
-              {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {submitting ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              )}
               Generate &amp; Save Invoices
             </Button>
           </DialogFooter>

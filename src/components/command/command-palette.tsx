@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   Building2,
+  DoorOpen,
   Moon,
   Palette,
   Plus,
-  Receipt,
+  ReceiptIndianRupee,
   Search,
-  Settings,
   Shuffle,
   SlidersHorizontal,
   Sun,
@@ -104,7 +104,7 @@ export function CommandPalette({
           group: "Actions",
           label: "Generate Monthly Bill",
           hint: "Master utility + sub-meters",
-          icon: <Receipt className="h-4 w-4 text-primary" />,
+          icon: <ReceiptIndianRupee className="h-4 w-4 text-primary" />,
           run: closeAnd(onOpenGenerateBill),
         },
         {
@@ -112,7 +112,7 @@ export function CommandPalette({
           group: "Actions",
           label: "Open Spaces Directory",
           hint: "Manage units, rent & meter readings",
-          icon: <Settings className="h-4 w-4 text-muted-foreground" />,
+          icon: <DoorOpen className="h-4 w-4 text-muted-foreground" />,
           run: closeAnd(onOpenSpaces),
         }
       );
@@ -341,7 +341,7 @@ export function CommandPalette({
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="inline-flex items-center rounded border bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
+            className="inline-flex items-center rounded-full border border-[var(--cb-line)] bg-[var(--cb-well)] px-2 py-0.5 text-[10px] font-mono text-[var(--cb-muted)] hover:text-[var(--cb-text)] cursor-pointer shrink-0"
           >
             ESC
           </button>
@@ -378,10 +378,10 @@ export function CommandPalette({
                         data-cmd-index={idx}
                         onMouseEnter={() => setActiveIndex(idx)}
                         onClick={item.run}
-                        className={`w-full flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
+                        className={`w-full flex items-center justify-between gap-3 rounded-[14px] px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
                           isHighlighted
-                            ? "bg-muted text-foreground ring-1 ring-primary/30"
-                            : "hover:bg-muted/70"
+                            ? "bg-[var(--cb-well)] text-[var(--cb-text)] ring-1 ring-[var(--cb-primary)]/35"
+                            : "hover:bg-[var(--cb-well)]/70"
                         }`}
                       >
                         <span className="inline-flex items-center gap-2.5 font-medium">
@@ -401,7 +401,7 @@ export function CommandPalette({
             })()
           )}
         </div>
-        <div className="flex items-center justify-between border-t border-border/60 bg-muted/30 px-3.5 py-2 text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between border-t border-[var(--cb-line)] bg-[var(--cb-surface-2)] px-3.5 py-2 text-[11px] text-[var(--cb-muted)]">
           <span>↑↓ Navigate &bull; ↵ Run</span>
           <span>{orderedItems.length} result{orderedItems.length === 1 ? "" : "s"}</span>
         </div>
