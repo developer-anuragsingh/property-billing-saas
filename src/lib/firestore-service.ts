@@ -18,12 +18,14 @@ import {
   type V20BackupFile,
 } from "@/lib/v20-migration";
 import type {
+  DeductionPreset,
   Invoice,
   MonthlyBillingCalculation,
   PaymentMode,
   Property,
   PropertyStatus,
   Space,
+  SpaceDeductionRule,
   SpaceInput,
   WhatsAppContact,
 } from "@/types/billing";
@@ -170,6 +172,35 @@ export function subscribeAllLandlordInvoices(
   );
 }
 
+function sanitizeDeductionPresets(
+  presets?: DeductionPreset[]
+): DeductionPreset[] | undefined {
+  if (presets === undefined) return undefined;
+  return presets
+    .map((p) => ({
+      id: p.id.trim().slice(0, 64),
+      label: p.label.trim().slice(0, 120),
+      amount: Math.max(0, Math.round(Number(p.amount) || 0)),
+    }))
+    .filter((p) => p.id.length > 0 && p.label.length > 0)
+    .slice(0, 12);
+}
+
+function sanitizeSpaceDeductions(
+  rules?: SpaceDeductionRule[]
+): SpaceDeductionRule[] | undefined {
+  if (rules === undefined) return undefined;
+  return rules
+    .map((r) => ({
+      id: r.id.trim().slice(0, 64),
+      label: r.label.trim().slice(0, 120),
+      amount: Math.max(0, Math.round(Number(r.amount) || 0)),
+      active: Boolean(r.active),
+    }))
+    .filter((r) => r.id.length > 0 && r.label.length > 0)
+    .slice(0, 10);
+}
+
 export async function createProperty(
   landlordId: string,
   input: {
@@ -179,10 +210,12 @@ export async function createProperty(
     maintenanceFee?: number;
     upiId?: string;
     upiPayeeName?: string;
+    deductionPresets?: DeductionPreset[];
   }
 ): Promise<string> {
   const db = requireDb();
   const now = Date.now();
+  const cleanPresets = sanitizeDeductionPresets(input.deductionPresets);
   const ref = await addDoc(collection(db, "properties"), {
     landlordId,
     name: input.name.trim(),
@@ -195,6 +228,7 @@ export async function createProperty(
     ...(input.upiPayeeName !== undefined
       ? { upiPayeeName: input.upiPayeeName.trim() }
       : {}),
+    ...(cleanPresets !== undefined ? { deductionPresets: cleanPresets } : {}),
     createdAt: now,
     updatedAt: now,
   });
@@ -210,9 +244,11 @@ export async function updateProperty(
     maintenanceFee?: number;
     upiId?: string;
     upiPayeeName?: string;
+    deductionPresets?: DeductionPreset[];
   }
 ): Promise<void> {
   const db = requireDb();
+  const cleanPresets = sanitizeDeductionPresets(input.deductionPresets);
   await updateDoc(doc(db, "properties", propertyId), {
     name: input.name.trim(),
     address: input.address?.trim() ?? "",
@@ -224,6 +260,7 @@ export async function updateProperty(
     ...(input.upiPayeeName !== undefined
       ? { upiPayeeName: input.upiPayeeName.trim() }
       : {}),
+    ...(cleanPresets !== undefined ? { deductionPresets: cleanPresets } : {}),
     updatedAt: Date.now(),
   });
 }
@@ -265,6 +302,7 @@ export async function createSpace(
   const db = requireDb();
   const now = Date.now();
   const cleanContacts = sanitizeWhatsAppContacts(input.whatsappContacts);
+  const cleanDeductions = sanitizeSpaceDeductions(input.recurringDeductions);
   const ref = await addDoc(collection(db, "spaces"), {
     landlordId,
     propertyId,
@@ -274,6 +312,7 @@ export async function createSpace(
     name: input.name.trim(),
     phone: input.phone?.trim() ?? "",
     ...(cleanContacts !== undefined ? { whatsappContacts: cleanContacts } : {}),
+    ...(cleanDeductions !== undefined ? { recurringDeductions: cleanDeductions } : {}),
     createdAt: now,
     updatedAt: now,
   });
@@ -286,6 +325,7 @@ export async function updateSpace(
 ): Promise<void> {
   const db = requireDb();
   const cleanContacts = sanitizeWhatsAppContacts(input.whatsappContacts);
+  const cleanDeductions = sanitizeSpaceDeductions(input.recurringDeductions);
   await updateDoc(doc(db, "spaces", spaceId), {
     ...input,
     ...(input.shop !== undefined ? { shop: input.shop.trim() } : {}),
@@ -295,6 +335,7 @@ export async function updateSpace(
     ...(input.name !== undefined ? { name: input.name.trim() } : {}),
     ...(input.phone !== undefined ? { phone: input.phone.trim() } : {}),
     ...(cleanContacts !== undefined ? { whatsappContacts: cleanContacts } : {}),
+    ...(cleanDeductions !== undefined ? { recurringDeductions: cleanDeductions } : {}),
     updatedAt: Date.now(),
   });
 }
@@ -335,6 +376,12 @@ export async function generateMonthlyInvoicesBatch(
       unitCost: item.unitCost,
       fixedCost: item.fixedCost,
       maintenance: item.maintenance,
+      baseUtilityTotal: item.baseUtilityTotal,
+      carryForwardAmount: item.carryForwardAmount,
+      carryForwardBreakdown: item.carryForwardBreakdown,
+      deductions: item.deductions,
+      deductionTotal: item.deductionTotal,
+      excessCreditGenerated: item.excessCreditGenerated,
       totalDue: item.totalDue,
       rentPaid: false,
       electricityPaid: false,
@@ -348,6 +395,16 @@ export async function generateMonthlyInvoicesBatch(
       lastReading: item.currReading,
       updatedAt: now,
     });
+
+    for (const cf of item.carryForwardBreakdown) {
+      if (cf.sourceInvoiceId && cf.sourceInvoiceId !== "manual") {
+        batch.update(doc(db, "invoices", cf.sourceInvoiceId), {
+          carriedForwardToMonth: calculation.billingMonth,
+          carriedForwardAmount: cf.amount,
+          updatedAt: now,
+        });
+      }
+    }
   }
 
   await batch.commit();
@@ -372,18 +429,60 @@ export async function toggleInvoicePayment(
     [field]: value,
     [auditKeys.paidAt]: value ? now : deleteField(),
     [auditKeys.mode]: value ? paymentMode : deleteField(),
+    ...(field !== "rentPaid" && value ? { utilityPartialPaid: deleteField() } : {}),
+    updatedAt: now,
+  });
+}
+
+export async function setInvoiceUtilityPartialPaid(
+  invoiceId: string,
+  partialAmount: number,
+  utilityTargetTotal: number,
+  paymentMode: PaymentMode = "UPI"
+): Promise<void> {
+  const db = requireDb();
+  const now = Date.now();
+  const clamped = Math.max(0, Math.min(utilityTargetTotal, Math.round(partialAmount)));
+
+  if (clamped >= utilityTargetTotal && utilityTargetTotal > 0) {
+    await updateDoc(doc(db, "invoices", invoiceId), {
+      electricityPaid: true,
+      electricityPaidAt: now,
+      electricityPaymentMode: paymentMode,
+      maintenancePaid: true,
+      maintenancePaidAt: now,
+      maintenancePaymentMode: paymentMode,
+      utilityPartialPaid: deleteField(),
+      updatedAt: now,
+    });
+    return;
+  }
+
+  await updateDoc(doc(db, "invoices", invoiceId), {
+    electricityPaid: false,
+    electricityPaidAt: deleteField(),
+    electricityPaymentMode: deleteField(),
+    maintenancePaid: false,
+    maintenancePaidAt: deleteField(),
+    maintenancePaymentMode: deleteField(),
+    ...(clamped > 0
+      ? { utilityPartialPaid: clamped }
+      : { utilityPartialPaid: deleteField() }),
     updatedAt: now,
   });
 }
 
 export async function voidLatestMonthBatch(
   monthInvoices: Invoice[],
-  existingSpaceIds: Set<string>
+  existingSpaceIds: Set<string>,
+  allPropertyInvoices: Invoice[] = []
 ): Promise<void> {
   const db = requireDb();
   const batch = writeBatch(db);
   const now = Date.now();
+  const voidedMonth = monthInvoices[0]?.billingMonth;
 
+  const settledSourceIds = new Set<string>();
   for (const invoice of monthInvoices) {
     batch.delete(doc(db, "invoices", invoice.id));
     if (existingSpaceIds.has(invoice.spaceId)) {
@@ -392,6 +491,27 @@ export async function voidLatestMonthBatch(
         updatedAt: now,
       });
     }
+    for (const cf of invoice.carryForwardBreakdown ?? []) {
+      if (cf.sourceInvoiceId && cf.sourceInvoiceId !== "manual") {
+        settledSourceIds.add(cf.sourceInvoiceId);
+      }
+    }
+  }
+
+  if (voidedMonth) {
+    for (const inv of allPropertyInvoices) {
+      if (inv.carriedForwardToMonth === voidedMonth) {
+        settledSourceIds.add(inv.id);
+      }
+    }
+  }
+
+  for (const sourceId of settledSourceIds) {
+    batch.update(doc(db, "invoices", sourceId), {
+      carriedForwardToMonth: deleteField(),
+      carriedForwardAmount: deleteField(),
+      updatedAt: now,
+    });
   }
 
   await batch.commit();

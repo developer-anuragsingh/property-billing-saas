@@ -3,9 +3,16 @@ import {
   formatMonthLabel,
   getInvoiceCollectedAmount,
   getInvoiceExpectedTotal,
+  getInvoiceRemainingUtilityDue,
   getPaymentStatus,
 } from "@/lib/billing-math";
-import type { Invoice, PaymentMode, WhatsAppContact } from "@/types/billing";
+import type {
+  CarryForwardEntry,
+  Invoice,
+  InvoiceDeductionItem,
+  PaymentMode,
+  WhatsAppContact,
+} from "@/types/billing";
 
 export interface PdfInvoiceData {
   id: string;
@@ -24,6 +31,13 @@ export interface PdfInvoiceData {
   unitCost: number;
   fixedCost: number;
   maintenance: number;
+  baseUtilityTotal?: number;
+  carryForwardAmount?: number;
+  carryForwardBreakdown?: CarryForwardEntry[];
+  deductions?: InvoiceDeductionItem[];
+  deductionTotal?: number;
+  excessCreditGenerated?: number;
+  utilityPartialPaid?: number;
   totalDue: number;
   createdAt: number;
 }
@@ -56,6 +70,28 @@ export function toTenantPdfInvoiceData(
     unitCost: invoice.unitCost,
     fixedCost: invoice.fixedCost,
     maintenance: invoice.maintenance,
+    ...(invoice.baseUtilityTotal !== undefined
+      ? { baseUtilityTotal: invoice.baseUtilityTotal }
+      : {}),
+    ...(invoice.carryForwardAmount !== undefined
+      ? { carryForwardAmount: invoice.carryForwardAmount }
+      : {}),
+    ...(invoice.carryForwardBreakdown && invoice.carryForwardBreakdown.length > 0
+      ? { carryForwardBreakdown: invoice.carryForwardBreakdown }
+      : {}),
+    ...(invoice.deductions && invoice.deductions.length > 0
+      ? { deductions: invoice.deductions }
+      : {}),
+    ...(invoice.deductionTotal !== undefined
+      ? { deductionTotal: invoice.deductionTotal }
+      : {}),
+    ...(invoice.excessCreditGenerated !== undefined &&
+    invoice.excessCreditGenerated > 0
+      ? { excessCreditGenerated: invoice.excessCreditGenerated }
+      : {}),
+    ...(invoice.utilityPartialPaid !== undefined && invoice.utilityPartialPaid > 0
+      ? { utilityPartialPaid: invoice.utilityPartialPaid }
+      : {}),
     totalDue: invoice.totalDue,
     createdAt: invoice.createdAt,
   };
@@ -97,15 +133,53 @@ export function buildTenantUtilityReminder(
 ): string {
   const safe = toTenantPdfInvoiceData(invoice, propertyName);
   const monthLabel = formatMonthLabel(safe.billingMonth);
-  return [
+  const lines = [
     `*${safe.propertyName} — Utility Bill (${monthLabel})*`,
     `Space ${safe.shop} (${safe.type}) • ${safe.businessName}`,
     `Meter: ${safe.prevReading} → ${safe.currReading} (${safe.unitsConsumed} kWh)`,
     `• Energy Consumption: ${formatINR(safe.unitCost, 2)}`,
     `• Shared Facility Electricity: ${formatINR(safe.fixedCost, 2)}`,
     `• Maintenance Fee: ${formatINR(safe.maintenance)}`,
-    `*Total Utility Due: ${formatINR(safe.totalDue)}*`,
-  ].join("\n");
+  ];
+
+  if (safe.carryForwardBreakdown && safe.carryForwardBreakdown.length > 0) {
+    for (const item of safe.carryForwardBreakdown) {
+      if (item.amount === 0) continue;
+      const sign = item.amount > 0 ? "+" : "-";
+      lines.push(
+        `• Carry-Forward (${item.description}): ${sign}${formatINR(Math.abs(item.amount))}`
+      );
+    }
+  } else if (safe.carryForwardAmount && safe.carryForwardAmount !== 0) {
+    const sign = safe.carryForwardAmount > 0 ? "+" : "-";
+    lines.push(
+      `• Previous Balance Adjustment: ${sign}${formatINR(Math.abs(safe.carryForwardAmount))}`
+    );
+  }
+
+  if (safe.deductions && safe.deductions.length > 0) {
+    for (const ded of safe.deductions) {
+      if (ded.amount <= 0) continue;
+      lines.push(`• Less (${ded.label}): -${formatINR(ded.amount)}`);
+    }
+  }
+
+  const remainingDue = getInvoiceRemainingUtilityDue(invoice);
+  if ((invoice.utilityPartialPaid ?? 0) > 0 && remainingDue < safe.totalDue) {
+    lines.push(`• Net Billed Utility: ${formatINR(safe.totalDue)}`);
+    lines.push(`• Paid So Far: -${formatINR(invoice.utilityPartialPaid ?? 0)}`);
+    lines.push(`*Remaining Utility Due: ${formatINR(remainingDue)}*`);
+  } else {
+    lines.push(`*Total Utility Due: ${formatINR(safe.totalDue)}*`);
+  }
+
+  if (safe.excessCreditGenerated && safe.excessCreditGenerated > 0) {
+    lines.push(
+      `_(Excess deduction credit ${formatINR(safe.excessCreditGenerated)} carries to next month)_`
+    );
+  }
+
+  return lines.join("\n");
 }
 
 export const MAX_WHATSAPP_PHONES_PER_SPACE = 6;
@@ -481,7 +555,13 @@ export function buildMonthCsvContent(
     "Energy Cost (INR)",
     "Shared Fixed Charge (INR)",
     "Maintenance Fee (INR)",
+    "Prev Carry-Forward (INR)",
+    "Carry-Forward Details",
+    "Deductions Total (INR)",
+    "Deduction Details",
     "Utility Total Due (INR)",
+    "Partial Utility Paid (INR)",
+    "Carried To Month",
     "Monthly Rent (INR)",
     "Expected Total (INR)",
     "Rent Paid",
@@ -500,6 +580,14 @@ export function buildMonthCsvContent(
     const collected = getInvoiceCollectedAmount(inv);
     const outstanding = Math.max(0, expected - collected);
     const status = getPaymentStatus(inv);
+    const cfAmt = inv.carryForwardAmount ?? 0;
+    const cfDetails = (inv.carryForwardBreakdown ?? [])
+      .map((c) => `${c.description}: ${c.amount >= 0 ? "+" : ""}${c.amount}`)
+      .join(" | ");
+    const dedAmt = inv.deductionTotal ?? 0;
+    const dedDetails = (inv.deductions ?? [])
+      .map((d) => `${d.label} (${d.kind}): -${d.amount}`)
+      .join(" | ");
 
     return [
       propertyName,
@@ -515,7 +603,13 @@ export function buildMonthCsvContent(
       inv.unitCost.toFixed(2),
       inv.fixedCost.toFixed(2),
       inv.maintenance,
+      cfAmt,
+      cfDetails,
+      dedAmt,
+      dedDetails,
       inv.totalDue,
+      inv.utilityPartialPaid ?? 0,
+      inv.carriedForwardToMonth ?? "",
       inv.rentAmount,
       expected,
       inv.rentPaid ? "Yes" : "No",
@@ -543,13 +637,15 @@ export function buildMonthCsvContent(
       const expected = getInvoiceExpectedTotal(inv);
       const collected = getInvoiceCollectedAmount(inv);
       acc.units += inv.unitsConsumed;
+      acc.cf += inv.carryForwardAmount ?? 0;
+      acc.ded += inv.deductionTotal ?? 0;
       acc.utility += inv.totalDue;
       acc.rent += inv.rentAmount;
       acc.expected += expected;
       acc.collected += collected;
       return acc;
     },
-    { units: 0, utility: 0, rent: 0, expected: 0, collected: 0 }
+    { units: 0, cf: 0, ded: 0, utility: 0, rent: 0, expected: 0, collected: 0 }
   );
 
   const summaryRow = [
@@ -566,7 +662,13 @@ export function buildMonthCsvContent(
     "",
     "",
     "",
+    totals.cf,
+    "",
+    totals.ded,
+    "",
     totals.utility,
+    "",
+    "",
     totals.rent,
     totals.expected,
     "",

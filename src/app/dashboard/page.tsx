@@ -74,6 +74,7 @@ import {
   generateMonthlyInvoicesBatch,
   importV20BackupBatch,
   isPropertyActive,
+  setInvoiceUtilityPartialPaid,
   setPropertyStatus,
   subscribeAllLandlordInvoices,
   subscribeAllLandlordSpaces,
@@ -357,6 +358,7 @@ function DashboardWorkspace() {
     maintenanceFee?: number;
     upiId?: string;
     upiPayeeName?: string;
+    deductionPresets?: import("@/types/billing").DeductionPreset[];
   }) {
     if (!user) return;
     setDbError(null);
@@ -450,13 +452,28 @@ function DashboardWorkspace() {
     toast(`${label} marked as ${value ? `Paid (${paymentMode})` : "Pending"}.`);
   }
 
+  async function handleRecordUtilityPartialPaid(
+    invoiceId: string,
+    partialAmount: number,
+    utilityTargetTotal: number,
+    paymentMode: PaymentMode = "UPI"
+  ) {
+    setDbError(null);
+    await setInvoiceUtilityPartialPaid(
+      invoiceId,
+      partialAmount,
+      utilityTargetTotal,
+      paymentMode
+    );
+  }
+
   async function handleVoidLatestMonth(
     _billingMonth: string,
     monthInvoices: Invoice[]
   ) {
     setDbError(null);
     const existingSpaceIds = new Set(spaces.map((s) => s.id));
-    await voidLatestMonthBatch(monthInvoices, existingSpaceIds);
+    await voidLatestMonthBatch(monthInvoices, existingSpaceIds, visibleInvoices);
   }
 
   async function handleImportV20(
@@ -1170,6 +1187,7 @@ function DashboardWorkspace() {
                     spaces={visibleSpaces}
                     groupedMonths={groupedMonths}
                     onTogglePayment={handleTogglePayment}
+                    onRecordUtilityPartialPaid={handleRecordUtilityPartialPaid}
                     onVoidLatestMonth={handleVoidLatestMonth}
                   />
                 </m.div>
@@ -1224,6 +1242,7 @@ function DashboardWorkspace() {
           open={spacesDialogOpen}
           onOpenChange={setSpacesDialogOpen}
           propertyName={activeProperty.name}
+          propertyPresets={activeProperty.deductionPresets}
           spaces={visibleSpaces}
           onCreateSpace={handleCreateSpace}
           onUpdateSpace={handleUpdateSpace}
@@ -1239,6 +1258,8 @@ function DashboardWorkspace() {
           defaultMaintenanceFee={activeProperty.maintenanceFee}
           activeSpaces={activeSpaces}
           existingMonths={existingMonths}
+          priorInvoices={visibleInvoices}
+          propertyPresets={activeProperty.deductionPresets}
           onGenerate={handleGenerateBills}
         />
       )}

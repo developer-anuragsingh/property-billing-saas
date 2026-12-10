@@ -4,6 +4,10 @@ import {
   getInvoiceCollectedAmount,
   getInvoiceElectricityAmount,
   getInvoiceExpectedTotal,
+  getInvoiceMaintenanceShare,
+  getInvoiceRemainingUtilityDue,
+  getInvoiceUtilityCollectedAmount,
+  getInvoiceUtilityEffectiveTarget,
 } from "@/lib/billing-math";
 import { escapeCsvCell, triggerCsvDownload } from "@/lib/export-utils";
 import type {
@@ -179,9 +183,33 @@ export function buildTenantPaymentSummaries(options: {
 
     for (const inv of sorted) {
       const elecAmount = getInvoiceElectricityAmount(inv);
+      const maintAmount = getInvoiceMaintenanceShare(inv);
+      const utilTarget = getInvoiceUtilityEffectiveTarget(inv);
+      const utilCollected = getInvoiceUtilityCollectedAmount(inv);
+      const partialPaid = !inv.electricityPaid && !inv.maintenancePaid && utilCollected > 0;
+      const elecDone = inv.electricityPaid || (utilTarget === 0 && !inv.carriedForwardToMonth);
+      const maintDone = inv.maintenancePaid || (utilTarget === 0 && !inv.carriedForwardToMonth);
+
       addToAggregate(rent, inv.rentAmount, inv.rentPaid);
-      addToAggregate(electricity, elecAmount, inv.electricityPaid);
-      addToAggregate(maintenance, inv.maintenance, inv.maintenancePaid);
+      if (partialPaid) {
+        const remaining = getInvoiceRemainingUtilityDue(inv);
+        // Attribute partial collection proportionally so Elec + Maint due sum matches remaining balance
+        const elecPortionPaid = Math.min(elecAmount, Math.max(0, utilCollected - maintAmount));
+        const maintPortionPaid = Math.min(maintAmount, utilCollected);
+        electricity.totalAmount += elecAmount;
+        electricity.paidAmount += elecPortionPaid;
+        electricity.dueAmount += Math.max(0, remaining - Math.max(0, maintAmount - maintPortionPaid));
+        electricity.dueCount += 1;
+
+        maintenance.totalAmount += maintAmount;
+        maintenance.paidAmount += maintPortionPaid;
+        maintenance.dueAmount += Math.max(0, maintAmount - maintPortionPaid);
+        if (maintPortionPaid >= maintAmount) maintenance.paidCount += 1;
+        else maintenance.dueCount += 1;
+      } else {
+        addToAggregate(electricity, elecAmount, elecDone);
+        addToAggregate(maintenance, maintAmount, maintDone);
+      }
       totalExpected += getInvoiceExpectedTotal(inv);
       totalPaid += getInvoiceCollectedAmount(inv);
     }
@@ -338,7 +366,7 @@ export function buildTenantConsolidatedPendingMessage(
   rangeLabel: string
 ): string {
   const pendingMonths = summary.invoices.filter(
-    (inv) => !inv.rentPaid || !inv.electricityPaid || !inv.maintenancePaid
+    (inv) => !inv.rentPaid || getInvoiceRemainingUtilityDue(inv) > 0
   );
   const lines = [
     `*${summary.propertyName} — Payment Summary (${rangeLabel})*`,

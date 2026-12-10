@@ -52,6 +52,8 @@ import { useCursorTorch, useScrollSpotlight } from "@/lib/use-scroll-spotlight";
 import {
   formatMonthLabel,
   getInvoiceElectricityAmount,
+  getInvoiceMaintenanceShare,
+  getInvoiceRemainingUtilityDue,
   getPaymentStatus,
 } from "@/lib/billing-math";
 import {
@@ -925,17 +927,59 @@ export function TenantPaymentSummaryView({
                           <div className="rounded-xl border border-border/70 bg-muted/20 p-2.5 space-y-2">
                             {item.invoices.map((inv) => {
                               const elecAmount = getInvoiceElectricityAmount(inv);
+                              const maintShare = getInvoiceMaintenanceShare(inv);
+                              const isCarriedForward = Boolean(inv.carriedForwardToMonth);
+                              const partialPaid = Math.max(0, inv.utilityPartialPaid ?? 0);
+                              const remainingUtil = getInvoiceRemainingUtilityDue(inv);
+                              const utilDone =
+                                inv.totalDue === 0 ||
+                                (inv.electricityPaid && inv.maintenancePaid);
                               return (
                                 <div
                                   key={inv.id}
                                   className="rounded-lg border border-border/60 bg-card p-2.5 space-y-2 text-xs"
                                 >
-                                  <div className="flex items-center justify-between font-semibold">
-                                    <span>{formatMonthLabel(inv.billingMonth)}</span>
-                                    <span className="font-mono text-muted-foreground">
+                                  <div className="flex items-center justify-between font-semibold gap-2">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span>{formatMonthLabel(inv.billingMonth)}</span>
+                                      {isCarriedForward && (
+                                        <Badge
+                                          variant="outline"
+                                          className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px]"
+                                        >
+                                          Moved → {formatMonthLabel(inv.carriedForwardToMonth!)}
+                                        </Badge>
+                                      )}
+                                      {partialPaid > 0 && !utilDone && !isCarriedForward && (
+                                        <Badge
+                                          variant="outline"
+                                          className="border-primary/40 bg-primary/10 text-primary text-[10px]"
+                                        >
+                                          Partial {maskINR(partialPaid)} • Bal {maskINR(remainingUtil)}
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    <span className="font-mono text-muted-foreground shrink-0">
                                       {inv.unitsConsumed} kWh
                                     </span>
                                   </div>
+                                  {((inv.carryForwardAmount ?? 0) !== 0 ||
+                                    (inv.deductionTotal ?? 0) > 0) && (
+                                    <div className="flex flex-wrap gap-1.5 text-[10px] text-muted-foreground">
+                                      {(inv.carryForwardAmount ?? 0) !== 0 && (
+                                        <span>
+                                          Prev Bal:{" "}
+                                          {(inv.carryForwardAmount ?? 0) > 0 ? "+" : "-"}
+                                          {maskINR(Math.abs(inv.carryForwardAmount ?? 0))}
+                                        </span>
+                                      )}
+                                      {(inv.deductionTotal ?? 0) > 0 && (
+                                        <span className="text-emerald-600 dark:text-emerald-400">
+                                          Deducted: -{maskINR(inv.deductionTotal ?? 0)}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
                                   <div className="grid grid-cols-3 gap-1.5">
                                     {(
                                       [
@@ -952,7 +996,7 @@ export function TenantPaymentSummaryView({
                                           "maintenancePaid",
                                           "Maint",
                                           inv.maintenancePaid,
-                                          inv.maintenance,
+                                          maintShare,
                                           inv.maintenancePaidAt,
                                           inv.maintenancePaymentMode,
                                         ],
@@ -960,6 +1004,8 @@ export function TenantPaymentSummaryView({
                                     ).map(([field, label, active, amt, paidAt, mode]) => {
                                       const isBusy =
                                         togglingKey === `${inv.id}-${field}`;
+                                      const lockedByCf =
+                                        field !== "rentPaid" && isCarriedForward;
                                       const auditLabel = active
                                         ? formatPaymentAuditLabel(paidAt, mode)
                                         : null;
@@ -968,7 +1014,7 @@ export function TenantPaymentSummaryView({
                                           key={field}
                                           type="button"
                                           whileTap={{ scale: 0.95 }}
-                                          disabled={isBusy}
+                                          disabled={isBusy || lockedByCf}
                                           onClick={() =>
                                             void handleToggleCell(
                                               inv.id,
@@ -976,10 +1022,12 @@ export function TenantPaymentSummaryView({
                                               !active
                                             )
                                           }
-                                          className={`rounded-md border px-2 py-1 text-left cursor-pointer transition-colors ${
-                                            active
-                                              ? "bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
-                                              : "bg-background text-muted-foreground border-border"
+                                          className={`rounded-md border px-2 py-1 text-left transition-colors ${
+                                            lockedByCf
+                                              ? "opacity-60 cursor-not-allowed bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                              : active
+                                                ? "cursor-pointer bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
+                                                : "cursor-pointer bg-background text-muted-foreground border-border"
                                           }`}
                                         >
                                           <div className="flex items-center justify-between font-semibold">
@@ -987,7 +1035,13 @@ export function TenantPaymentSummaryView({
                                             {isBusy ? (
                                               <Loader2 className="h-3 w-3 animate-spin" />
                                             ) : (
-                                              <span>{active ? "Paid" : "Due"}</span>
+                                              <span>
+                                                {lockedByCf
+                                                  ? "Moved"
+                                                  : active
+                                                    ? "Paid"
+                                                    : "Due"}
+                                              </span>
                                             )}
                                           </div>
                                           <div className="font-mono text-[10px]">
@@ -1233,11 +1287,50 @@ function FragmentRows({
                 <TableBody>
                   {item.invoices.map((inv) => {
                     const elecAmount = getInvoiceElectricityAmount(inv);
+                    const maintShare = getInvoiceMaintenanceShare(inv);
                     const monthStatus = getPaymentStatus(inv);
+                    const isCarriedForward = Boolean(inv.carriedForwardToMonth);
+                    const partialPaid = Math.max(0, inv.utilityPartialPaid ?? 0);
+                    const remainingUtil = getInvoiceRemainingUtilityDue(inv);
+                    const utilDone =
+                      inv.totalDue === 0 ||
+                      (inv.electricityPaid && inv.maintenancePaid);
                     return (
                       <TableRow key={inv.id}>
                         <TableCell className="font-medium text-xs">
-                          {formatMonthLabel(inv.billingMonth)}
+                          <div>{formatMonthLabel(inv.billingMonth)}</div>
+                          {isCarriedForward && (
+                            <Badge
+                              variant="outline"
+                              className="mt-1 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px]"
+                            >
+                              Moved → {formatMonthLabel(inv.carriedForwardToMonth!)}
+                            </Badge>
+                          )}
+                          {partialPaid > 0 && !utilDone && !isCarriedForward && (
+                            <div className="text-[10px] font-normal text-primary mt-0.5">
+                              Partial {maskINR(partialPaid)} • Bal {maskINR(remainingUtil)}
+                            </div>
+                          )}
+                          {((inv.carryForwardAmount ?? 0) !== 0 ||
+                            (inv.deductionTotal ?? 0) > 0) && (
+                            <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
+                              {(inv.carryForwardAmount ?? 0) !== 0 && (
+                                <span>
+                                  {(inv.carryForwardAmount ?? 0) > 0 ? "+" : "-"}
+                                  {maskINR(Math.abs(inv.carryForwardAmount ?? 0))} CF
+                                </span>
+                              )}
+                              {(inv.carryForwardAmount ?? 0) !== 0 &&
+                                (inv.deductionTotal ?? 0) > 0 &&
+                                " • "}
+                              {(inv.deductionTotal ?? 0) > 0 && (
+                                <span className="text-emerald-600 dark:text-emerald-400">
+                                  -{maskINR(inv.deductionTotal ?? 0)} Ded
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell className="text-right font-mono text-xs tabular-nums">
                           {inv.unitsConsumed} kWh
@@ -1246,34 +1339,42 @@ function FragmentRows({
                           [
                             ["rentPaid", "Rent", inv.rentPaid, inv.rentAmount, inv.rentPaidAt, inv.rentPaymentMode],
                             ["electricityPaid", "Electricity", inv.electricityPaid, elecAmount, inv.electricityPaidAt, inv.electricityPaymentMode],
-                            ["maintenancePaid", "Maintenance", inv.maintenancePaid, inv.maintenance, inv.maintenancePaidAt, inv.maintenancePaymentMode],
+                            ["maintenancePaid", "Maintenance", inv.maintenancePaid, maintShare, inv.maintenancePaidAt, inv.maintenancePaymentMode],
                           ] as const
                         ).map(([field, label, active, amt, paidAt, mode]) => {
                           const busy = togglingKey === `${inv.id}-${field}`;
+                          const lockedByCf =
+                            field !== "rentPaid" && isCarriedForward;
                           const auditLabel = active
                             ? formatPaymentAuditLabel(paidAt, mode)
                             : null;
                           return (
                             <TableCell key={field} className="text-center">
                               <HoverTip
-                                text={formatPaymentAuditTooltip(
-                                  label,
-                                  active,
-                                  paidAt,
-                                  mode
-                                )}
+                                text={
+                                  lockedByCf
+                                    ? `Carried forward to ${formatMonthLabel(inv.carriedForwardToMonth!)}. Collect there instead.`
+                                    : formatPaymentAuditTooltip(
+                                        label,
+                                        active,
+                                        paidAt,
+                                        mode
+                                      )
+                                }
                               >
                                 <m.button
                                   type="button"
                                   whileTap={{ scale: 0.95 }}
-                                  disabled={busy}
+                                  disabled={busy || lockedByCf}
                                   onClick={() =>
                                     void onTogglePayment(inv.id, field, !active)
                                   }
-                                  className={`inline-flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors tabular-nums ${
-                                    active
-                                      ? "bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
-                                      : "bg-muted/50 text-muted-foreground border-border hover:text-foreground"
+                                  className={`inline-flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors tabular-nums ${
+                                    lockedByCf
+                                      ? "opacity-60 cursor-not-allowed bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                      : active
+                                        ? "cursor-pointer bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
+                                        : "cursor-pointer bg-muted/50 text-muted-foreground border-border hover:text-foreground"
                                   }`}
                                 >
                                   <span className="inline-flex items-center gap-1.5">
@@ -1281,7 +1382,9 @@ function FragmentRows({
                                       <Loader2 className="h-3 w-3 animate-spin" />
                                     )}
                                     <span>{maskINR(amt)}</span>
-                                    <span>• {active ? "Paid" : "Due"}</span>
+                                    <span>
+                                      • {lockedByCf ? "Moved" : active ? "Paid" : "Due"}
+                                    </span>
                                   </span>
                                   {auditLabel && (
                                     <span className="text-[10px] font-normal opacity-80">

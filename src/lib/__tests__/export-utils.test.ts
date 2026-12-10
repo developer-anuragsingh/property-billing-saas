@@ -228,4 +228,48 @@ describe("export-utils", () => {
     expect(pdfWithUpi.upiPayeeName).toBe("Sunrise Complex");
     expect("rentAmount" in pdfWithUpi).toBe(false);
   });
+
+  it("includes carry-forward breakup, multi-deductions, and partial payment in WhatsApp, PDF data, and CSV without leaking rent", () => {
+    const adjustedInv: Invoice = {
+      ...sampleInvoice,
+      baseUtilityTotal: 6500,
+      carryForwardAmount: 1500,
+      carryForwardBreakdown: [
+        {
+          sourceInvoiceId: "prop1_2026-10_space1",
+          billingMonth: "2026-10",
+          description: "October 2026 (Bal. after ₹5,000 paid)",
+          amount: 1500,
+        },
+      ],
+      deductions: [
+        { id: "d1", label: "Common Area Cleaning (Cash Paid)", amount: 500, kind: "recurring" },
+        { id: "o1", label: "Tap Repair", amount: 300, kind: "one-time" },
+      ],
+      deductionTotal: 800,
+      totalDue: 7200,
+      utilityPartialPaid: 4000,
+    };
+
+    const wa = buildTenantUtilityReminder(adjustedInv, "Sunrise Plaza");
+    expect(wa).toContain("Carry-Forward (October 2026");
+    expect(wa).toContain("+₹1,500");
+    expect(wa).toContain("Less (Common Area Cleaning (Cash Paid)): -₹500");
+    expect(wa).toContain("Less (Tap Repair): -₹300");
+    expect(wa).toContain("Paid So Far: -₹4,000");
+    expect(wa).toContain("Remaining Utility Due: ₹3,200");
+    expect(wa).not.toContain("45,000");
+
+    const pdfData = toTenantPdfInvoiceData(adjustedInv, "Sunrise Plaza");
+    expect(pdfData.carryForwardBreakdown).toHaveLength(1);
+    expect(pdfData.deductions).toHaveLength(2);
+    expect(pdfData.utilityPartialPaid).toBe(4000);
+    expect("rentAmount" in pdfData).toBe(false);
+
+    const csv = buildMonthCsvContent("Sunrise Plaza", "2026-11", [adjustedInv]);
+    expect(csv).toContain("Prev Carry-Forward (INR)");
+    expect(csv).toContain("Deductions Total (INR)");
+    expect(csv).toContain("Common Area Cleaning (Cash Paid)");
+    expect(csv).toContain("Partial Utility Paid (INR)");
+  });
 });

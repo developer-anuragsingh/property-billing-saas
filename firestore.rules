@@ -41,6 +41,7 @@ rules_version = '2';
 //   - maintenanceFee: number (optional, 0..10000000)
 //   - upiId: string (optional, 0..120 chars)
 //   - upiPayeeName: string (optional, 0..150 chars)
+//   - deductionPresets: list<{ id: string (1..64), label: string (1..120), amount: number (0..100000000) }> (optional, max 12 items)
 //   - createdAt: number (required, immutable, epoch ms >= 0)
 //   - updatedAt: number (required, epoch ms >= 0)
 //
@@ -55,6 +56,7 @@ rules_version = '2';
 //   - name: string (required, 0..150 chars)
 //   - phone: string (optional, 0..160 chars)
 //   - whatsappContacts: list<{ name: string (1..80), phone: string (7..24) }> (optional, max 6 items)
+//   - recurringDeductions: list<{ id: string (1..64), label: string (1..120), amount: number (0..100000000), active: bool }> (optional, max 10 items)
 //   - monthlyRent: number (required, >= 0)
 //   - startDate: string (optional, 0..32 chars; allows empty string)
 //   - endDate: string (optional, 0..32 chars; allows empty string)
@@ -88,6 +90,15 @@ rules_version = '2';
 //   - unitCost: number (required, >= 0)
 //   - fixedCost: number (required, >= 0)
 //   - maintenance: number (required, >= 0)
+//   - baseUtilityTotal: number (optional, 0..1000000000)
+//   - carryForwardAmount: number (optional, -100000000..100000000)
+//   - carryForwardBreakdown: list<{ sourceInvoiceId: string (1..128), billingMonth: string (1..32), description: string (1..160), amount: number (-100000000..100000000) }> (optional, max 12 items)
+//   - deductions: list<{ id: string (1..64), label: string (1..120), amount: number (0..100000000), kind: string ('recurring' | 'one-time') }> (optional, max 12 items)
+//   - deductionTotal: number (optional, 0..1000000000)
+//   - excessCreditGenerated: number (optional, 0..1000000000)
+//   - utilityPartialPaid: number (optional, 0..1000000000)
+//   - carriedForwardToMonth: string (optional, 0..16 chars)
+//   - carriedForwardAmount: number (optional, -100000000..100000000)
 //   - totalDue: number (required, >= 0)
 //   - rentPaid: bool (required)
 //   - rentPaidAt: number (optional, epoch ms >= 0)
@@ -171,6 +182,14 @@ service cloud.firestore {
       return !(field in data) || isNonNegativeNumber(data[field], maxVal);
     }
 
+    function isSignedNumber(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidOptionalSignedNumber(data, field, minVal, maxVal) {
+      return !(field in data) || isSignedNumber(data[field], minVal, maxVal);
+    }
+
     function isValidEpochMs(val) {
       return val is number && val >= 0 && val <= 9999999999999;
     }
@@ -225,10 +244,42 @@ service cloud.firestore {
         && isValidOptionalString(data, 'note', 0, 300);
     }
 
+    function isValidDeductionPreset(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'label', 'amount'])
+        && item.keys().hasOnly(['id', 'label', 'amount'])
+        && isValidString(item.id, 1, 64)
+        && isValidString(item.label, 1, 120)
+        && isNonNegativeNumber(item.amount, 100000000);
+    }
+
+    function isValidDeductionPresetAt(presets, idx) {
+      return idx >= presets.size() || isValidDeductionPreset(presets[idx]);
+    }
+
+    function isValidOptionalDeductionPresets(data) {
+      return !('deductionPresets' in data) || (
+        data.deductionPresets is list
+        && data.deductionPresets.size() <= 12
+        && isValidDeductionPresetAt(data.deductionPresets, 0)
+        && isValidDeductionPresetAt(data.deductionPresets, 1)
+        && isValidDeductionPresetAt(data.deductionPresets, 2)
+        && isValidDeductionPresetAt(data.deductionPresets, 3)
+        && isValidDeductionPresetAt(data.deductionPresets, 4)
+        && isValidDeductionPresetAt(data.deductionPresets, 5)
+        && isValidDeductionPresetAt(data.deductionPresets, 6)
+        && isValidDeductionPresetAt(data.deductionPresets, 7)
+        && isValidDeductionPresetAt(data.deductionPresets, 8)
+        && isValidDeductionPresetAt(data.deductionPresets, 9)
+        && isValidDeductionPresetAt(data.deductionPresets, 10)
+        && isValidDeductionPresetAt(data.deductionPresets, 11)
+      );
+    }
+
     function isValidProperty(data) {
       return hasOnlyAllowedFields([
           'landlordId', 'name', 'address', 'status',
-          'maintenanceFee', 'upiId', 'upiPayeeName',
+          'maintenanceFee', 'upiId', 'upiPayeeName', 'deductionPresets',
           'createdAt', 'updatedAt'
         ])
         && hasRequiredFields(['landlordId', 'name', 'createdAt', 'updatedAt'])
@@ -239,6 +290,7 @@ service cloud.firestore {
         && isValidOptionalNonNegativeNumber(data, 'maintenanceFee', 10000000)
         && isValidOptionalString(data, 'upiId', 0, 120)
         && isValidOptionalString(data, 'upiPayeeName', 0, 150)
+        && isValidOptionalDeductionPresets(data)
         && isValidEpochMs(data.createdAt)
         && isValidEpochMs(data.updatedAt);
     }
@@ -268,10 +320,42 @@ service cloud.firestore {
       );
     }
 
+    function isValidSpaceDeduction(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'label', 'amount', 'active'])
+        && item.keys().hasOnly(['id', 'label', 'amount', 'active'])
+        && isValidString(item.id, 1, 64)
+        && isValidString(item.label, 1, 120)
+        && isNonNegativeNumber(item.amount, 100000000)
+        && item.active is bool;
+    }
+
+    function isValidSpaceDeductionAt(items, idx) {
+      return idx >= items.size() || isValidSpaceDeduction(items[idx]);
+    }
+
+    function isValidOptionalSpaceDeductions(data) {
+      return !('recurringDeductions' in data) || (
+        data.recurringDeductions is list
+        && data.recurringDeductions.size() <= 10
+        && isValidSpaceDeductionAt(data.recurringDeductions, 0)
+        && isValidSpaceDeductionAt(data.recurringDeductions, 1)
+        && isValidSpaceDeductionAt(data.recurringDeductions, 2)
+        && isValidSpaceDeductionAt(data.recurringDeductions, 3)
+        && isValidSpaceDeductionAt(data.recurringDeductions, 4)
+        && isValidSpaceDeductionAt(data.recurringDeductions, 5)
+        && isValidSpaceDeductionAt(data.recurringDeductions, 6)
+        && isValidSpaceDeductionAt(data.recurringDeductions, 7)
+        && isValidSpaceDeductionAt(data.recurringDeductions, 8)
+        && isValidSpaceDeductionAt(data.recurringDeductions, 9)
+      );
+    }
+
     function isValidSpace(data) {
       return hasOnlyAllowedFields([
           'landlordId', 'propertyId', 'type', 'shop', 'businessName', 'name',
-          'phone', 'whatsappContacts', 'monthlyRent', 'startDate', 'endDate',
+          'phone', 'whatsappContacts', 'recurringDeductions',
+          'monthlyRent', 'startDate', 'endDate',
           'lastReading', 'status', 'createdAt', 'updatedAt'
         ])
         && hasRequiredFields([
@@ -286,6 +370,7 @@ service cloud.firestore {
         && isValidString(data.name, 0, 150)
         && isValidOptionalString(data, 'phone', 0, 160)
         && isValidOptionalWhatsAppContacts(data)
+        && isValidOptionalSpaceDeductions(data)
         && isNonNegativeNumber(data.monthlyRent, 1000000000)
         && isValidOptionalString(data, 'startDate', 0, 32)
         && isValidOptionalString(data, 'endDate', 0, 32)
@@ -295,6 +380,73 @@ service cloud.firestore {
         && isValidEpochMs(data.updatedAt);
     }
 
+    function isValidCarryForwardBreakdownItem(item) {
+      return item is map
+        && item.keys().hasAll(['sourceInvoiceId', 'billingMonth', 'description', 'amount'])
+        && item.keys().hasOnly(['sourceInvoiceId', 'billingMonth', 'description', 'amount'])
+        && isValidString(item.sourceInvoiceId, 1, 128)
+        && isValidString(item.billingMonth, 1, 32)
+        && isValidString(item.description, 1, 160)
+        && isSignedNumber(item.amount, -100000000, 100000000);
+    }
+
+    function isValidCarryForwardBreakdownItemAt(items, idx) {
+      return idx >= items.size() || isValidCarryForwardBreakdownItem(items[idx]);
+    }
+
+    function isValidOptionalCarryForwardBreakdown(data) {
+      return !('carryForwardBreakdown' in data) || (
+        data.carryForwardBreakdown is list
+        && data.carryForwardBreakdown.size() <= 12
+        && isValidCarryForwardBreakdownItemAt(data.carryForwardBreakdown, 0)
+        && isValidCarryForwardBreakdownItemAt(data.carryForwardBreakdown, 1)
+        && isValidCarryForwardBreakdownItemAt(data.carryForwardBreakdown, 2)
+        && isValidCarryForwardBreakdownItemAt(data.carryForwardBreakdown, 3)
+        && isValidCarryForwardBreakdownItemAt(data.carryForwardBreakdown, 4)
+        && isValidCarryForwardBreakdownItemAt(data.carryForwardBreakdown, 5)
+        && isValidCarryForwardBreakdownItemAt(data.carryForwardBreakdown, 6)
+        && isValidCarryForwardBreakdownItemAt(data.carryForwardBreakdown, 7)
+        && isValidCarryForwardBreakdownItemAt(data.carryForwardBreakdown, 8)
+        && isValidCarryForwardBreakdownItemAt(data.carryForwardBreakdown, 9)
+        && isValidCarryForwardBreakdownItemAt(data.carryForwardBreakdown, 10)
+        && isValidCarryForwardBreakdownItemAt(data.carryForwardBreakdown, 11)
+      );
+    }
+
+    function isValidInvoiceDeduction(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'label', 'amount', 'kind'])
+        && item.keys().hasOnly(['id', 'label', 'amount', 'kind'])
+        && isValidString(item.id, 1, 64)
+        && isValidString(item.label, 1, 120)
+        && isNonNegativeNumber(item.amount, 100000000)
+        && item.kind is string
+        && item.kind in ['recurring', 'one-time'];
+    }
+
+    function isValidInvoiceDeductionAt(items, idx) {
+      return idx >= items.size() || isValidInvoiceDeduction(items[idx]);
+    }
+
+    function isValidOptionalInvoiceDeductions(data) {
+      return !('deductions' in data) || (
+        data.deductions is list
+        && data.deductions.size() <= 12
+        && isValidInvoiceDeductionAt(data.deductions, 0)
+        && isValidInvoiceDeductionAt(data.deductions, 1)
+        && isValidInvoiceDeductionAt(data.deductions, 2)
+        && isValidInvoiceDeductionAt(data.deductions, 3)
+        && isValidInvoiceDeductionAt(data.deductions, 4)
+        && isValidInvoiceDeductionAt(data.deductions, 5)
+        && isValidInvoiceDeductionAt(data.deductions, 6)
+        && isValidInvoiceDeductionAt(data.deductions, 7)
+        && isValidInvoiceDeductionAt(data.deductions, 8)
+        && isValidInvoiceDeductionAt(data.deductions, 9)
+        && isValidInvoiceDeductionAt(data.deductions, 10)
+        && isValidInvoiceDeductionAt(data.deductions, 11)
+      );
+    }
+
     function isValidInvoice(data) {
       return hasOnlyAllowedFields([
           'landlordId', 'propertyId', 'spaceId', 'billingMonth', 'shop', 'type',
@@ -302,6 +454,9 @@ service cloud.firestore {
           'masterConsumption', 'activeSpacesCount', 'totalSubUnits', 'perUnitRate',
           'prevReading', 'currReading', 'prevReadingOverridden', 'unitsConsumed',
           'unitCost', 'fixedCost', 'maintenance', 'totalDue',
+          'baseUtilityTotal', 'carryForwardAmount', 'carryForwardBreakdown',
+          'deductions', 'deductionTotal', 'excessCreditGenerated',
+          'utilityPartialPaid', 'carriedForwardToMonth', 'carriedForwardAmount',
           'rentPaid', 'rentPaidAt', 'rentPaymentMode',
           'electricityPaid', 'electricityPaidAt', 'electricityPaymentMode',
           'maintenancePaid', 'maintenancePaidAt', 'maintenancePaymentMode',
@@ -339,6 +494,15 @@ service cloud.firestore {
         && isNonNegativeNumber(data.fixedCost, 1000000000)
         && isNonNegativeNumber(data.maintenance, 1000000000)
         && isNonNegativeNumber(data.totalDue, 1000000000)
+        && isValidOptionalNonNegativeNumber(data, 'baseUtilityTotal', 1000000000)
+        && isValidOptionalSignedNumber(data, 'carryForwardAmount', -100000000, 100000000)
+        && isValidOptionalCarryForwardBreakdown(data)
+        && isValidOptionalInvoiceDeductions(data)
+        && isValidOptionalNonNegativeNumber(data, 'deductionTotal', 1000000000)
+        && isValidOptionalNonNegativeNumber(data, 'excessCreditGenerated', 1000000000)
+        && isValidOptionalNonNegativeNumber(data, 'utilityPartialPaid', 1000000000)
+        && isValidOptionalString(data, 'carriedForwardToMonth', 0, 16)
+        && isValidOptionalSignedNumber(data, 'carriedForwardAmount', -100000000, 100000000)
         && data.rentPaid is bool
         && isValidOptionalEpochMs(data, 'rentPaidAt')
         && isValidOptionalPaymentMode(data, 'rentPaymentMode')

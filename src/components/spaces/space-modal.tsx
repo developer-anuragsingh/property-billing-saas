@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { InfoHint } from "@/components/ui/tooltip";
+import { SpaceDeductionsSection } from "@/components/spaces/space-deductions-section";
 import {
   MAX_WHATSAPP_PHONES_PER_SPACE,
   resolveSpaceWhatsAppContacts,
@@ -39,12 +40,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { Space, SpaceInput, SpaceStatus, SpaceType } from "@/types/billing";
+import type {
+  DeductionPreset,
+  Space,
+  SpaceDeductionRule,
+  SpaceInput,
+  SpaceStatus,
+  SpaceType,
+} from "@/types/billing";
 
 interface SpaceModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   space?: Space | null;
+  propertyPresets?: DeductionPreset[];
   onSave: (input: SpaceInput) => Promise<void>;
   onDelete?: (spaceId: string) => Promise<void>;
 }
@@ -120,6 +129,23 @@ function describeSpaceChanges(
     );
   }
 
+  const prevDedSig = (original.recurringDeductions ?? [])
+    .map((d) => `${d.label}:${d.amount}:${d.active}`)
+    .join("|");
+  const nextDedSig = (next.recurringDeductions ?? [])
+    .map((d) => `${d.label}:${d.amount}:${d.active}`)
+    .join("|");
+  if (prevDedSig !== nextDedSig) {
+    const activeDeds = (next.recurringDeductions ?? []).filter((d) => d.active);
+    changes.push(
+      `Monthly Deductions: ${original.recurringDeductions?.length ?? 0} → ${next.recurringDeductions?.length ?? 0} saved (${
+        activeDeds.length === 0
+          ? "none ON"
+          : activeDeds.map((d) => `${d.label} -${formatINR(d.amount)}`).join(", ")
+      })`
+    );
+  }
+
   return changes;
 }
 
@@ -127,6 +153,7 @@ export function SpaceModal({
   open,
   onOpenChange,
   space,
+  propertyPresets,
   onSave,
   onDelete,
 }: SpaceModalProps) {
@@ -140,6 +167,12 @@ export function SpaceModal({
   const [contacts, setContacts] = useState<ResolvedWhatsAppContact[]>(
     initialContacts
   );
+  const [recurringDeductions, setRecurringDeductions] = useState<
+    SpaceDeductionRule[]
+  >(() => space?.recurringDeductions ?? []);
+  const [deductionBlockedReason, setDeductionBlockedReason] = useState<
+    string | null
+  >(null);
   const [contactNameDraft, setContactNameDraft] = useState("");
   const [phoneDraft, setPhoneDraft] = useState("");
   const [editingContactDigits, setEditingContactDigits] = useState<string | null>(
@@ -344,6 +377,10 @@ export function SpaceModal({
       setError("Confirm or cancel the pending WhatsApp contact removal first.");
       return;
     }
+    if (deductionBlockedReason) {
+      setError(deductionBlockedReason);
+      return;
+    }
 
     const draftCheck = validateDraftContact();
     if (!draftCheck) return;
@@ -395,6 +432,7 @@ export function SpaceModal({
         name: c.name,
         phone: c.display,
       })),
+      recurringDeductions,
       monthlyRent: parsedRent,
       startDate,
       endDate,
@@ -798,6 +836,13 @@ export function SpaceModal({
                 <p className="text-[11px] font-medium text-destructive">{phoneHint}</p>
               )}
             </div>
+
+            <SpaceDeductionsSection
+              rules={recurringDeductions}
+              onChange={setRecurringDeductions}
+              propertyPresets={propertyPresets}
+              onPendingInteractionChange={setDeductionBlockedReason}
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">

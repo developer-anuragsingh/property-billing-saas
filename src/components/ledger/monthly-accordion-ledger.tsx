@@ -3,6 +3,7 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import { m } from "motion/react";
 import {
+  ArrowRightLeft,
   Check,
   Copy,
   FileDown,
@@ -36,6 +37,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -66,8 +68,10 @@ import {
 } from "@/components/pdf/pdf-export";
 import {
   calculateDashboardMetrics,
+  formatINR,
   formatMonthLabel,
   getInvoiceElectricityAmount,
+  getInvoiceRemainingUtilityDue,
   getPaymentStatus,
 } from "@/lib/billing-math";
 import { useCursorTorch } from "@/lib/use-scroll-spotlight";
@@ -97,6 +101,12 @@ interface MonthlyAccordionLedgerProps {
     value: boolean,
     paymentMode?: PaymentMode
   ) => Promise<void>;
+  onRecordUtilityPartialPaid?: (
+    invoiceId: string,
+    partialAmount: number,
+    utilityTargetTotal: number,
+    paymentMode?: PaymentMode
+  ) => Promise<void>;
   onVoidLatestMonth: (billingMonth: string, invoices: Invoice[]) => Promise<void>;
 }
 
@@ -110,6 +120,7 @@ export function MonthlyAccordionLedger({
   spaces = [],
   groupedMonths,
   onTogglePayment,
+  onRecordUtilityPartialPaid,
   onVoidLatestMonth,
 }: MonthlyAccordionLedgerProps) {
   const { toast } = useToast();
@@ -126,6 +137,9 @@ export function MonthlyAccordionLedger({
     invoices: Invoice[];
   } | null>(null);
   const [voiding, setVoiding] = useState(false);
+  const [partialPayTarget, setPartialPayTarget] = useState<Invoice | null>(null);
+  const [partialAmountInput, setPartialAmountInput] = useState("");
+  const [savingPartial, setSavingPartial] = useState(false);
 
   const spaceById = useMemo(
     () => new Map(spaces.map((s) => [s.id, s])),
@@ -223,6 +237,42 @@ export function MonthlyAccordionLedger({
       toast(err instanceof Error ? err.message : "Failed to void month.", "error");
     } finally {
       setVoiding(false);
+    }
+  }
+
+  function openPartialPayDialog(inv: Invoice) {
+    setPartialPayTarget(inv);
+    setPartialAmountInput(String(inv.utilityPartialPaid ?? 0));
+  }
+
+  async function confirmPartialPayment() {
+    if (!partialPayTarget || !onRecordUtilityPartialPaid) return;
+    const targetTotal = partialPayTarget.totalDue;
+    const rawNum = Math.round(Number(partialAmountInput) || 0);
+    const clamped = Math.max(0, Math.min(targetTotal, rawNum));
+    setSavingPartial(true);
+    try {
+      await onRecordUtilityPartialPaid(
+        partialPayTarget.id,
+        clamped,
+        targetTotal,
+        paymentMode
+      );
+      toast(
+        clamped >= targetTotal && targetTotal > 0
+          ? `Marked full utility paid for #${partialPayTarget.shop}.`
+          : clamped > 0
+            ? `Recorded ${formatINR(clamped)} partial utility payment for #${partialPayTarget.shop}.`
+            : `Cleared partial utility payment for #${partialPayTarget.shop}.`
+      );
+      setPartialPayTarget(null);
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : "Failed to save partial payment.",
+        "error"
+      );
+    } finally {
+      setSavingPartial(false);
     }
   }
 
@@ -584,6 +634,12 @@ export function MonthlyAccordionLedger({
                         {filteredInvoices.map((inv) => {
                           const status = getPaymentStatus(inv);
                           const space = spaceById.get(inv.spaceId);
+                          const isCarriedForward = Boolean(inv.carriedForwardToMonth);
+                          const partialPaid = Math.max(0, inv.utilityPartialPaid ?? 0);
+                          const remainingUtil = getInvoiceRemainingUtilityDue(inv);
+                          const utilityDone =
+                            inv.totalDue === 0 ||
+                            (inv.electricityPaid && inv.maintenancePaid);
                           const waMessage = buildTenantUtilityReminder(
                             inv,
                             propertyName
@@ -597,12 +653,43 @@ export function MonthlyAccordionLedger({
                                 <div className="text-xs text-muted-foreground">
                                   {inv.tenantName}
                                 </div>
+                                {isCarriedForward && (
+                                  <Badge
+                                    variant="outline"
+                                    className="mt-1 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px]"
+                                  >
+                                    <ArrowRightLeft className="mr-1 h-2.5 w-2.5" />
+                                    Moved → {formatMonthLabel(inv.carriedForwardToMonth!)}
+                                  </Badge>
+                                )}
                               </TableCell>
                               <TableCell className="text-right font-mono text-xs tabular-nums">
                                 {inv.unitsConsumed} kWh
                               </TableCell>
                               <TableCell className="text-right font-mono font-semibold tabular-nums">
-                                {maskINR(inv.totalDue)}
+                                <div>{maskINR(inv.totalDue)}</div>
+                                {partialPaid > 0 && !utilityDone && !isCarriedForward && (
+                                  <div className="text-[10px] font-normal text-primary">
+                                    Paid {maskINR(partialPaid)} • Bal {maskINR(remainingUtil)}
+                                  </div>
+                                )}
+                                {((inv.carryForwardAmount ?? 0) !== 0 ||
+                                  (inv.deductionTotal ?? 0) > 0) && (
+                                  <div className="text-[10px] font-normal text-muted-foreground">
+                                    {(inv.carryForwardAmount ?? 0) !== 0 && (
+                                      <span>
+                                        {(inv.carryForwardAmount ?? 0) > 0 ? "+" : "-"}
+                                        {maskINR(Math.abs(inv.carryForwardAmount ?? 0))} CF
+                                      </span>
+                                    )}
+                                    {(inv.carryForwardAmount ?? 0) !== 0 &&
+                                      (inv.deductionTotal ?? 0) > 0 &&
+                                      " • "}
+                                    {(inv.deductionTotal ?? 0) > 0 && (
+                                      <span>-{maskINR(inv.deductionTotal ?? 0)} Ded</span>
+                                    )}
+                                  </div>
+                                )}
                               </TableCell>
                               <TableCell className="text-right font-mono text-xs tabular-nums">
                                 {maskINR(inv.rentAmount)}
@@ -613,38 +700,69 @@ export function MonthlyAccordionLedger({
                                   ["electricityPaid", "Electricity", inv.electricityPaid, inv.electricityPaidAt, inv.electricityPaymentMode],
                                   ["maintenancePaid", "Maintenance", inv.maintenancePaid, inv.maintenancePaidAt, inv.maintenancePaymentMode],
                                 ] as const
-                              ).map(([field, label, active, paidAt, mode]) => (
-                                <TableCell key={field} className="text-center">
-                                  <HoverTip
-                                    text={formatPaymentAuditTooltip(
-                                      label,
-                                      active,
-                                      paidAt,
-                                      mode
-                                    )}
-                                  >
-                                    <button
-                                      type="button"
-                                      disabled={togglingKey === `${inv.id}-${field}`}
-                                      onClick={() =>
-                                        handleToggle(inv.id, field, !active)
+                              ).map(([field, label, active, paidAt, mode]) => {
+                                const lockedByCf =
+                                  field !== "rentPaid" && isCarriedForward;
+                                return (
+                                  <TableCell key={field} className="text-center">
+                                    <HoverTip
+                                      text={
+                                        lockedByCf
+                                          ? `Balance carried forward to ${formatMonthLabel(inv.carriedForwardToMonth!)}. Collect there instead.`
+                                          : formatPaymentAuditTooltip(
+                                              label,
+                                              active,
+                                              paidAt,
+                                              mode
+                                            )
                                       }
-                                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors ${
-                                        active
-                                          ? "bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
-                                          : "bg-muted/50 text-muted-foreground border-border hover:text-foreground"
-                                      }`}
                                     >
-                                      {active ? "Paid" : "Due"}
-                                    </button>
-                                  </HoverTip>
-                                </TableCell>
-                              ))}
+                                      <button
+                                        type="button"
+                                        disabled={
+                                          lockedByCf ||
+                                          togglingKey === `${inv.id}-${field}`
+                                        }
+                                        onClick={() =>
+                                          handleToggle(inv.id, field, !active)
+                                        }
+                                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                                          lockedByCf
+                                            ? "opacity-60 cursor-not-allowed bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                            : active
+                                              ? "cursor-pointer bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
+                                              : "cursor-pointer bg-muted/50 text-muted-foreground border-border hover:text-foreground"
+                                        }`}
+                                      >
+                                        {lockedByCf
+                                          ? "Moved"
+                                          : active
+                                            ? "Paid"
+                                            : "Due"}
+                                      </button>
+                                    </HoverTip>
+                                  </TableCell>
+                                );
+                              })}
                               <TableCell className="text-right">
                                 <StatusDotBadge status={status} />
                               </TableCell>
                               <TableCell className="text-right">
                                 <div className="inline-flex items-center gap-1">
+                                  {onRecordUtilityPartialPaid &&
+                                    !isCarriedForward &&
+                                    !utilityDone &&
+                                    inv.totalDue > 0 && (
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        title="Record partial utility payment"
+                                        onClick={() => openPartialPayDialog(inv)}
+                                      >
+                                        <Wallet className="h-3.5 w-3.5 text-primary" />
+                                      </Button>
+                                    )}
                                   <WhatsAppActionButton
                                     phone={space?.phone}
                                     contacts={space?.whatsappContacts}
@@ -691,8 +809,15 @@ export function MonthlyAccordionLedger({
                     {filteredInvoices.map((inv) => {
                       const status = getPaymentStatus(inv);
                       const electricAmount = getInvoiceElectricityAmount(inv);
+                      const isCarriedForward = Boolean(inv.carriedForwardToMonth);
+                      const partialPaid = Math.max(0, inv.utilityPartialPaid ?? 0);
+                      const remainingUtil = getInvoiceRemainingUtilityDue(inv);
                       const utilityPaid =
-                        inv.electricityPaid && inv.maintenancePaid;
+                        inv.totalDue === 0 ||
+                        (inv.electricityPaid && inv.maintenancePaid);
+                      const cfAmt = inv.carryForwardAmount ?? 0;
+                      const dedAmt = inv.deductionTotal ?? 0;
+                      const excessCredit = inv.excessCreditGenerated ?? 0;
                       const space = spaceById.get(inv.spaceId);
                       const hasWaRecipient =
                         resolveSpaceWhatsAppContacts({
@@ -792,12 +917,22 @@ export function MonthlyAccordionLedger({
                                     </span>
                                     <span
                                       className={`text-[10px] font-semibold ${
-                                        utilityPaid
-                                          ? "text-tone-collected"
-                                          : "text-muted-foreground"
+                                        isCarriedForward
+                                          ? "text-amber-600 dark:text-amber-400"
+                                          : utilityPaid
+                                            ? "text-tone-collected"
+                                            : partialPaid > 0
+                                              ? "text-primary"
+                                              : "text-muted-foreground"
                                       }`}
                                     >
-                                      {utilityPaid ? "Paid" : "Due"}
+                                      {isCarriedForward
+                                        ? "Moved"
+                                        : utilityPaid
+                                          ? "Paid"
+                                          : partialPaid > 0
+                                            ? "Partial"
+                                            : "Due"}
                                     </span>
                                   </div>
                                   <div className="text-base font-bold tabular-nums mt-0.5">
@@ -807,6 +942,11 @@ export function MonthlyAccordionLedger({
                                     Elec {maskINR(electricAmount)} + Maint{" "}
                                     {maskINR(inv.maintenance)}
                                   </div>
+                                  {partialPaid > 0 && !utilityPaid && !isCarriedForward && (
+                                    <div className="text-[10px] font-medium text-primary tabular-nums mt-0.5">
+                                      Paid {maskINR(partialPaid)} • Bal {maskINR(remainingUtil)}
+                                    </div>
+                                  )}
                                 </div>
 
                                 <div
@@ -849,6 +989,52 @@ export function MonthlyAccordionLedger({
                                 </div>
                               </div>
 
+                              {(cfAmt !== 0 ||
+                                dedAmt > 0 ||
+                                excessCredit > 0 ||
+                                isCarriedForward) && (
+                                <div className="flex flex-wrap gap-1.5 text-[10px]">
+                                  {cfAmt !== 0 && (
+                                    <Badge
+                                      variant="outline"
+                                      className={
+                                        cfAmt > 0
+                                          ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-mono"
+                                          : "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-mono"
+                                      }
+                                    >
+                                      {cfAmt > 0 ? "+" : "-"}
+                                      {maskINR(Math.abs(cfAmt))} Prev Bal
+                                    </Badge>
+                                  )}
+                                  {dedAmt > 0 && (
+                                    <Badge
+                                      variant="outline"
+                                      className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-mono"
+                                    >
+                                      -{maskINR(dedAmt)} Deducted
+                                    </Badge>
+                                  )}
+                                  {excessCredit > 0 && (
+                                    <Badge
+                                      variant="outline"
+                                      className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-mono"
+                                    >
+                                      +{maskINR(excessCredit)} Credit Next Mo
+                                    </Badge>
+                                  )}
+                                  {isCarriedForward && (
+                                    <Badge
+                                      variant="outline"
+                                      className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                                    >
+                                      <ArrowRightLeft className="mr-1 h-2.5 w-2.5" />
+                                      Carried → {formatMonthLabel(inv.carriedForwardToMonth!)}
+                                    </Badge>
+                                  )}
+                                </div>
+                              )}
+
                               {/* Tactile Payment Toggles */}
                               <div className="grid grid-cols-3 gap-1.5">
                                 {(
@@ -872,41 +1058,67 @@ export function MonthlyAccordionLedger({
                                 ).map(([field, label, active, paidAt, mode]) => {
                                   const isBusy =
                                     togglingKey === `${inv.id}-${field}`;
+                                  const lockedByCf =
+                                    field !== "rentPaid" && isCarriedForward;
                                   return (
                                     <HoverTip
                                       key={field}
                                       className="w-full"
-                                      text={formatPaymentAuditTooltip(
-                                        label,
-                                        active,
-                                        paidAt,
-                                        mode
-                                      )}
+                                      text={
+                                        lockedByCf
+                                          ? `Balance carried forward to ${formatMonthLabel(inv.carriedForwardToMonth!)}. Collect in that month instead.`
+                                          : formatPaymentAuditTooltip(
+                                              label,
+                                              active,
+                                              paidAt,
+                                              mode
+                                            )
+                                      }
                                     >
                                       <m.button
                                         type="button"
                                         whileTap={{ scale: 0.95 }}
-                                        disabled={isBusy}
+                                        disabled={isBusy || lockedByCf}
                                         onClick={() =>
                                           handleToggle(inv.id, field, !active)
                                         }
-                                        className={`w-full inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
-                                          active
-                                            ? "bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
-                                            : "bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/60"
+                                        className={`w-full inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                          lockedByCf
+                                            ? "opacity-60 cursor-not-allowed bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                            : active
+                                              ? "cursor-pointer bg-tone-collected-accent/15 text-tone-collected border-tone-collected-accent/35"
+                                              : "cursor-pointer bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/60"
                                         }`}
                                       >
                                         {isBusy ? (
                                           <Loader2 className="h-3 w-3 animate-spin" />
                                         ) : (
-                                          active && <Check className="h-3 w-3" />
+                                          active && !lockedByCf && <Check className="h-3 w-3" />
                                         )}
-                                        {label}
+                                        {lockedByCf ? "Moved" : label}
                                       </m.button>
                                     </HoverTip>
                                   );
                                 })}
                               </div>
+
+                              {onRecordUtilityPartialPaid &&
+                                !isCarriedForward &&
+                                !utilityPaid &&
+                                inv.totalDue > 0 && (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="xs"
+                                    className="w-full h-7 text-[11px] border-dashed"
+                                    onClick={() => openPartialPayDialog(inv)}
+                                  >
+                                    <Wallet className="mr-1.5 h-3 w-3 text-primary" />
+                                    {partialPaid > 0
+                                      ? `Partial Paid: ${maskINR(partialPaid)} • Edit`
+                                      : "Record Partial Utility Payment"}
+                                  </Button>
+                                )}
 
                               {auditItems.length > 0 && (
                                 <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[10px] text-muted-foreground tabular-nums">
@@ -978,6 +1190,131 @@ export function MonthlyAccordionLedger({
           );
         })}
       </Accordion>
+
+      <Dialog
+        open={Boolean(partialPayTarget)}
+        onOpenChange={(open) => {
+          if (!open && !savingPartial) setPartialPayTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Wallet className="h-4 w-4 text-primary" />
+              <span>Record Partial Utility Payment</span>
+            </DialogTitle>
+            <DialogDescription>
+              {partialPayTarget
+                ? `#${partialPayTarget.shop} • ${partialPayTarget.businessName} (${formatMonthLabel(partialPayTarget.billingMonth)})`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {partialPayTarget && (
+            <div className="space-y-3 overflow-y-auto min-h-0 py-1 text-sm">
+              <div className="rounded-lg border bg-muted/40 p-3 flex items-center justify-between">
+                <div>
+                  <div className="text-xs text-muted-foreground">
+                    Net Utility Total Due
+                  </div>
+                  <div className="font-mono font-bold text-base">
+                    {formatINR(partialPayTarget.totalDue)}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs text-muted-foreground">Payment Mode</div>
+                  <Badge variant="outline" className="mt-0.5">
+                    {paymentMode}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="partial-utility-amt">
+                  Utility Received So Far (₹)
+                </Label>
+                <Input
+                  id="partial-utility-amt"
+                  type="number"
+                  min={0}
+                  max={partialPayTarget.totalDue}
+                  step="1"
+                  className="font-mono"
+                  value={partialAmountInput}
+                  onChange={(e) => setPartialAmountInput(e.target.value)}
+                />
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => setPartialAmountInput("0")}
+                  >
+                    Reset (₹0)
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() =>
+                      setPartialAmountInput(
+                        String(Math.round(partialPayTarget.totalDue / 2))
+                      )
+                    }
+                  >
+                    50% ({formatINR(Math.round(partialPayTarget.totalDue / 2))})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() =>
+                      setPartialAmountInput(String(partialPayTarget.totalDue))
+                    }
+                  >
+                    Full ({formatINR(partialPayTarget.totalDue)})
+                  </Button>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-border/70 bg-background p-2.5 text-xs space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Remaining Utility Balance:</span>
+                  <span className="font-mono font-semibold text-amber-600 dark:text-amber-400">
+                    {formatINR(
+                      Math.max(
+                        0,
+                        partialPayTarget.totalDue -
+                          Math.max(0, Math.round(Number(partialAmountInput) || 0))
+                      )
+                    )}
+                  </span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Unpaid balance automatically carries forward to next month&apos;s utility bill when generated. Entering the full amount marks Electricity &amp; Maintenance Paid.
+                </p>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={savingPartial}
+              onClick={() => setPartialPayTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={savingPartial}
+              onClick={confirmPartialPayment}
+            >
+              {savingPartial && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save Payment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={Boolean(voidTarget)}

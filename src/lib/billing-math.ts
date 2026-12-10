@@ -1,7 +1,9 @@
 import type {
   CalculatedLineItem,
+  CarryForwardEntry,
   DashboardMetrics,
   Invoice,
+  InvoiceDeductionItem,
   MonthlyBillingCalculation,
   MonthlyBillingDraft,
   PaymentStatus,
@@ -38,17 +40,179 @@ export function formatMonthLabel(billingMonth: string): string {
   }).format(date);
 }
 
+export function getInvoiceUtilityEffectiveTarget(
+  invoice: Pick<Invoice, "totalDue" | "carriedForwardAmount">
+): number {
+  const transferredOut = Math.max(0, invoice.carriedForwardAmount ?? 0);
+  return Math.max(0, invoice.totalDue - transferredOut);
+}
+
+export function getInvoiceElectricityAmount(
+  invoice: Pick<
+    Invoice,
+    | "totalDue"
+    | "maintenance"
+    | "unitCost"
+    | "fixedCost"
+    | "carriedForwardAmount"
+  >
+): number {
+  const effectiveTarget = getInvoiceUtilityEffectiveTarget(invoice);
+  const maintShare = Math.min(invoice.maintenance, effectiveTarget);
+  return Math.max(0, effectiveTarget - maintShare);
+}
+
+export function getInvoiceMaintenanceShare(
+  invoice: Pick<Invoice, "totalDue" | "maintenance" | "carriedForwardAmount">
+): number {
+  const effectiveTarget = getInvoiceUtilityEffectiveTarget(invoice);
+  return Math.min(invoice.maintenance, effectiveTarget);
+}
+
+export function getInvoiceUtilityCollectedAmount(
+  invoice: Pick<
+    Invoice,
+    | "totalDue"
+    | "unitCost"
+    | "fixedCost"
+    | "maintenance"
+    | "electricityPaid"
+    | "maintenancePaid"
+    | "utilityPartialPaid"
+    | "carriedForwardAmount"
+  >
+): number {
+  const effectiveTarget = getInvoiceUtilityEffectiveTarget(invoice);
+  if (effectiveTarget === 0) return 0;
+
+  if (invoice.electricityPaid && invoice.maintenancePaid) {
+    return effectiveTarget;
+  }
+
+  const partial = Math.max(0, invoice.utilityPartialPaid ?? 0);
+  if (!invoice.electricityPaid && !invoice.maintenancePaid) {
+    return Math.min(effectiveTarget, partial);
+  }
+
+  const maintShare = getInvoiceMaintenanceShare(invoice);
+  const elecShare = getInvoiceElectricityAmount(invoice);
+  const toggled =
+    (invoice.electricityPaid ? elecShare : 0) +
+    (invoice.maintenancePaid ? maintShare : 0);
+  return Math.min(effectiveTarget, Math.max(toggled, partial));
+}
+
+export function getInvoiceRemainingUtilityDue(
+  invoice: Pick<
+    Invoice,
+    | "totalDue"
+    | "unitCost"
+    | "fixedCost"
+    | "maintenance"
+    | "electricityPaid"
+    | "maintenancePaid"
+    | "utilityPartialPaid"
+    | "carriedForwardAmount"
+  >
+): number {
+  return Math.max(
+    0,
+    getInvoiceUtilityEffectiveTarget(invoice) -
+      getInvoiceUtilityCollectedAmount(invoice)
+  );
+}
+
 export function getPaymentStatus(
-  payment: Pick<Invoice, "rentPaid" | "electricityPaid" | "maintenancePaid">
+  payment: Pick<Invoice, "rentPaid" | "electricityPaid" | "maintenancePaid"> &
+    Partial<
+      Pick<
+        Invoice,
+        | "totalDue"
+        | "unitCost"
+        | "fixedCost"
+        | "maintenance"
+        | "utilityPartialPaid"
+        | "carriedForwardAmount"
+      >
+    >
 ): PaymentStatus {
-  const { rentPaid, electricityPaid, maintenancePaid } = payment;
-  if (rentPaid && electricityPaid && maintenancePaid) {
+  // Handle minimal objects gracefully when totalDue isn't supplied
+  if (typeof payment.totalDue !== "number") {
+    if (payment.rentPaid && payment.electricityPaid && payment.maintenancePaid) {
+      return "Fully Cleared";
+    }
+    if (!payment.rentPaid && !payment.electricityPaid && !payment.maintenancePaid) {
+      return "Unpaid";
+    }
+    return "Partial";
+  }
+
+  const normalized = {
+    totalDue: payment.totalDue,
+    maintenance: payment.maintenance ?? 0,
+    unitCost: payment.unitCost ?? 0,
+    fixedCost: payment.fixedCost ?? 0,
+    rentPaid: payment.rentPaid,
+    electricityPaid: payment.electricityPaid,
+    maintenancePaid: payment.maintenancePaid,
+    utilityPartialPaid: payment.utilityPartialPaid,
+    carriedForwardAmount: payment.carriedForwardAmount,
+  };
+
+  const rentDone = normalized.rentPaid;
+  const utilTarget = getInvoiceUtilityEffectiveTarget(normalized);
+  const utilCollected = getInvoiceUtilityCollectedAmount(normalized);
+  const utilDone = utilTarget === 0 || utilCollected >= utilTarget;
+
+  if (rentDone && utilDone) {
     return "Fully Cleared";
   }
-  if (!rentPaid && !electricityPaid && !maintenancePaid) {
+  if (!rentDone && utilCollected === 0) {
     return "Unpaid";
   }
   return "Partial";
+}
+
+export function computeCarryForwardForSpace(
+  spaceId: string,
+  priorInvoices: Invoice[]
+): CarryForwardEntry[] {
+  const spaceInvoices = priorInvoices
+    .filter((inv) => inv.spaceId === spaceId && !inv.carriedForwardToMonth)
+    .sort((a, b) => a.billingMonth.localeCompare(b.billingMonth));
+
+  const entries: CarryForwardEntry[] = [];
+
+  for (const inv of spaceInvoices) {
+    const monthText = formatMonthLabel(inv.billingMonth);
+    const remaining = getInvoiceRemainingUtilityDue(inv);
+    if (remaining > 0) {
+      const partialNote =
+        (inv.utilityPartialPaid ?? 0) > 0
+          ? ` (Bal. after ${formatINR(inv.utilityPartialPaid ?? 0)} paid)`
+          : inv.electricityPaid && !inv.maintenancePaid
+            ? " (Maint. unpaid)"
+            : !inv.electricityPaid && inv.maintenancePaid
+              ? " (Elec. unpaid)"
+              : " (Unpaid utility)";
+
+      entries.push({
+        sourceInvoiceId: inv.id,
+        billingMonth: inv.billingMonth,
+        description: `${monthText}${partialNote}`,
+        amount: Math.round(remaining),
+      });
+    } else if ((inv.excessCreditGenerated ?? 0) > 0) {
+      entries.push({
+        sourceInvoiceId: inv.id,
+        billingMonth: inv.billingMonth,
+        description: `Excess deduction credit (${monthText})`,
+        amount: -Math.round(inv.excessCreditGenerated ?? 0),
+      });
+    }
+  }
+
+  return entries;
 }
 
 export function validateMonthlyBillingDraft(
@@ -140,12 +304,40 @@ export function calculateMonthlyBilling(
     const currReading = entry ? entry.currReading : space.lastReading;
     const prevReadingOverridden = entry?.prevReadingOverridden ?? false;
     const unitsConsumed = Math.max(0, currReading - prevReading);
+    const carryForwardBreakdown: CarryForwardEntry[] = (
+      entry?.carryForwardBreakdown ?? []
+    )
+      .filter((c) => c.amount !== 0 && Number.isFinite(c.amount))
+      .map((c) => ({
+        ...c,
+        amount: Math.round(c.amount),
+      }));
+    const deductions: InvoiceDeductionItem[] = (
+      entry?.deductions ??
+      (space.recurringDeductions ?? [])
+        .filter((r) => r.active && r.amount > 0)
+        .map((r) => ({
+          id: r.id,
+          label: r.label,
+          amount: Math.round(r.amount),
+          kind: "recurring" as const,
+        }))
+    )
+      .filter((d) => d.amount > 0 && Number.isFinite(d.amount))
+      .map((d) => ({
+        ...d,
+        label: d.label.trim() || "Monthly Deduction",
+        amount: Math.round(d.amount),
+      }));
+
     return {
       space,
       prevReading,
       currReading,
       prevReadingOverridden,
       unitsConsumed,
+      carryForwardBreakdown,
+      deductions,
     };
   });
 
@@ -164,11 +356,23 @@ export function calculateMonthlyBilling(
       currReading,
       prevReadingOverridden,
       unitsConsumed,
+      carryForwardBreakdown,
+      deductions,
     }) => {
       const rawUnitCost = unitsConsumed * perUnitRate;
-      const totalDue = Math.round(
+      const baseUtilityTotal = Math.round(
         rawUnitCost + sharedFixedCharge + maintenanceFee
       );
+      const carryForwardAmount = carryForwardBreakdown.reduce(
+        (sum, c) => sum + c.amount,
+        0
+      );
+      const deductionTotal = deductions.reduce((sum, d) => sum + d.amount, 0);
+      const rawNet = baseUtilityTotal + carryForwardAmount - deductionTotal;
+      const totalDue = Math.max(0, Math.round(rawNet));
+      const excessCreditGenerated =
+        rawNet < 0 ? Math.abs(Math.round(rawNet)) : 0;
+
       return {
         spaceId: space.id,
         shop: space.shop,
@@ -183,6 +387,12 @@ export function calculateMonthlyBilling(
         unitCost: roundCurrency2(rawUnitCost),
         fixedCost: roundCurrency2(sharedFixedCharge),
         maintenance: maintenanceFee,
+        baseUtilityTotal,
+        carryForwardAmount,
+        carryForwardBreakdown,
+        deductions,
+        deductionTotal,
+        excessCreditGenerated,
         totalDue,
       };
     }
@@ -202,18 +412,10 @@ export function calculateMonthlyBilling(
   };
 }
 
-export function getInvoiceElectricityAmount(
-  invoice: Pick<Invoice, "totalDue" | "maintenance" | "unitCost" | "fixedCost">
-): number {
-  // Matches Math.round(unitCost + fixedCost) when maintenance is an integer (500)
-  // so that paying all 3 components equals totalDue + rentAmount without rounding drift.
-  return Math.max(0, invoice.totalDue - invoice.maintenance);
-}
-
 export function getInvoiceExpectedTotal(
-  invoice: Pick<Invoice, "totalDue" | "rentAmount">
+  invoice: Pick<Invoice, "totalDue" | "rentAmount" | "carriedForwardAmount">
 ): number {
-  return invoice.totalDue + invoice.rentAmount;
+  return getInvoiceUtilityEffectiveTarget(invoice) + invoice.rentAmount;
 }
 
 export function getInvoiceCollectedAmount(
@@ -227,18 +429,15 @@ export function getInvoiceCollectedAmount(
     | "rentPaid"
     | "electricityPaid"
     | "maintenancePaid"
+    | "utilityPartialPaid"
+    | "carriedForwardAmount"
   >
 ): number {
   let collected = 0;
   if (invoice.rentPaid) {
     collected += invoice.rentAmount;
   }
-  if (invoice.electricityPaid) {
-    collected += getInvoiceElectricityAmount(invoice);
-  }
-  if (invoice.maintenancePaid) {
-    collected += invoice.maintenance;
-  }
+  collected += getInvoiceUtilityCollectedAmount(invoice);
   return collected;
 }
 

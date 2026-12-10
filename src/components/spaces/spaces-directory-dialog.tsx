@@ -23,13 +23,20 @@ import {
 } from "@/components/ui/table";
 import { SpaceModal } from "@/components/spaces/space-modal";
 import { usePrivacy } from "@/components/privacy/privacy-provider";
+import { formatINR } from "@/lib/billing-math";
 import { formatSpacePhonesSummary } from "@/lib/export-utils";
-import type { Space, SpaceInput, SpaceStatus } from "@/types/billing";
+import type {
+  DeductionPreset,
+  Space,
+  SpaceInput,
+  SpaceStatus,
+} from "@/types/billing";
 
 interface SpacesDirectoryDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   propertyName: string;
+  propertyPresets?: DeductionPreset[];
   spaces: Space[];
   onCreateSpace: (input: SpaceInput) => Promise<void>;
   onUpdateSpace: (spaceId: string, input: Partial<SpaceInput>) => Promise<void>;
@@ -50,6 +57,7 @@ export function SpacesDirectoryDialog({
   open,
   onOpenChange,
   propertyName,
+  propertyPresets,
   spaces,
   onCreateSpace,
   onUpdateSpace,
@@ -183,6 +191,17 @@ export function SpacesDirectoryDialog({
                             )}
                           </div>
                         )}
+                        {(space.recurringDeductions ?? []).some((d) => d.active) && (
+                          <div className="text-[11px] text-tone-collected font-medium mt-0.5">
+                            Recurring deduction:{" "}
+                            {formatINR(
+                              (space.recurringDeductions ?? [])
+                                .filter((d) => d.active)
+                                .reduce((sum, d) => sum + d.amount, 0)
+                            )}
+                            /mo
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell className="text-right font-mono whitespace-nowrap">
                         {maskINR(space.monthlyRent)}
@@ -239,6 +258,7 @@ export function SpacesDirectoryDialog({
           open={modalOpen}
           onOpenChange={setModalOpen}
           space={editingSpace}
+          propertyPresets={propertyPresets}
           onSave={handleSaveSpace}
           onDelete={
             editingSpace

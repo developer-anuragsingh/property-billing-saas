@@ -30,10 +30,99 @@ function buildInvoiceHtml(
     { day: "2-digit", month: "short", year: "numeric" }
   );
   const payeeDisplay = data.upiPayeeName || data.propertyName;
+  const baseUtility =
+    data.baseUtilityTotal ??
+    Math.round((data.unitCost + data.fixedCost + data.maintenance) * 100) / 100;
+  const carryForwardEntries = data.carryForwardBreakdown ?? [];
+  const carryForwardAmount = data.carryForwardAmount ?? 0;
+  const deductionItems = data.deductions ?? [];
+  const deductionTotal = data.deductionTotal ?? 0;
+  const partialPaid = Math.max(0, data.utilityPartialPaid ?? 0);
+  const remainingPayable = Math.max(
+    0,
+    Math.round((data.totalDue - partialPaid) * 100) / 100
+  );
+  const excessCredit = Math.max(0, data.excessCreditGenerated ?? 0);
+  const hasAdjustments =
+    carryForwardEntries.length > 0 ||
+    carryForwardAmount !== 0 ||
+    deductionItems.length > 0 ||
+    deductionTotal > 0 ||
+    partialPaid > 0;
+  const rowPad = hasAdjustments ? "9px 12px" : "12px";
+
+  const carryForwardRowsHtml =
+    carryForwardEntries.length > 0
+      ? carryForwardEntries
+          .map((entry) => {
+            const isCredit = entry.amount < 0;
+            const monthText =
+              entry.billingMonth === "manual"
+                ? "Manual Adjustment"
+                : formatMonthLabel(entry.billingMonth);
+            const title = isCredit
+              ? `Advance / Excess Credit — ${monthText}`
+              : `Previous Pending Balance — ${monthText}`;
+            const sub =
+              entry.description ||
+              (isCredit
+                ? "Prior utility credit adjusted"
+                : "Unpaid utility balance carried forward");
+            const bg = isCredit ? "#f0fdf4" : "#fffbeb";
+            const accent = isCredit ? "#15803d" : "#b45309";
+            const sign = isCredit ? "-" : "+";
+            return `
+              <tr style="background:${bg};">
+                <td style="padding:${rowPad};font-size:13px;border-bottom:1px solid #e2e8f0;">
+                  <div style="font-weight:600;color:${accent};">${escapeHtml(title)}</div>
+                  <div style="font-size:11px;color:#475569;">${escapeHtml(sub)}</div>
+                </td>
+                <td style="padding:${rowPad};font-size:13px;text-align:right;border-bottom:1px solid #e2e8f0;font-weight:600;color:${accent};">${sign} ${escapeHtml(formatINR(Math.abs(entry.amount), 2))}</td>
+              </tr>`;
+          })
+          .join("")
+      : carryForwardAmount !== 0
+        ? `
+              <tr style="background:${carryForwardAmount < 0 ? "#f0fdf4" : "#fffbeb"};">
+                <td style="padding:${rowPad};font-size:13px;border-bottom:1px solid #e2e8f0;">
+                  <div style="font-weight:600;color:${carryForwardAmount < 0 ? "#15803d" : "#b45309"};">${carryForwardAmount < 0 ? "Previous Utility Credit" : "Previous Pending Utility"}</div>
+                  <div style="font-size:11px;color:#475569;">Carried forward from prior cycle</div>
+                </td>
+                <td style="padding:${rowPad};font-size:13px;text-align:right;border-bottom:1px solid #e2e8f0;font-weight:600;color:${carryForwardAmount < 0 ? "#15803d" : "#b45309"};">${carryForwardAmount < 0 ? "-" : "+"} ${escapeHtml(formatINR(Math.abs(carryForwardAmount), 2))}</td>
+              </tr>`
+        : "";
+
+  const deductionRowsHtml =
+    deductionItems.length > 0
+      ? deductionItems
+          .map((item) => {
+            const kindLabel =
+              item.kind === "recurring" ? "Recurring" : "One-Time";
+            const sub = `${kindLabel} utility deduction`;
+            return `
+              <tr style="background:#ecfdf5;">
+                <td style="padding:${rowPad};font-size:13px;border-bottom:1px solid #e2e8f0;">
+                  <div style="font-weight:600;color:#047857;">Less: ${escapeHtml(item.label)}</div>
+                  <div style="font-size:11px;color:#475569;">${escapeHtml(sub)}</div>
+                </td>
+                <td style="padding:${rowPad};font-size:13px;text-align:right;border-bottom:1px solid #e2e8f0;font-weight:600;color:#047857;">- ${escapeHtml(formatINR(item.amount, 2))}</td>
+              </tr>`;
+          })
+          .join("")
+      : deductionTotal > 0
+        ? `
+              <tr style="background:#ecfdf5;">
+                <td style="padding:${rowPad};font-size:13px;border-bottom:1px solid #e2e8f0;">
+                  <div style="font-weight:600;color:#047857;">Less: Utility Deductions</div>
+                  <div style="font-size:11px;color:#475569;">Approved utility adjustments</div>
+                </td>
+                <td style="padding:${rowPad};font-size:13px;text-align:right;border-bottom:1px solid #e2e8f0;font-weight:600;color:#047857;">- ${escapeHtml(formatINR(deductionTotal, 2))}</td>
+              </tr>`
+        : "";
 
   // Uses explicit hex colors so html2canvas never parses Tailwind v4 oklch() tokens.
   return `
-    <div style="width:794px;min-height:1123px;padding:48px;background:#ffffff;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;">
+    <div style="width:794px;min-height:1123px;padding:42px 46px;background:#ffffff;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;">
       <div>
         <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:20px;margin-bottom:28px;">
           <div>
@@ -93,42 +182,81 @@ function buildInvoiceHtml(
             </thead>
             <tbody>
               <tr>
-                <td style="padding:12px;font-size:14px;border-bottom:1px solid #e2e8f0;">
+                <td style="padding:${rowPad};font-size:14px;border-bottom:1px solid #e2e8f0;">
                   <div style="font-weight:600;color:#0f172a;">Energy Consumption</div>
                   <div style="font-size:12px;color:#64748b;">${escapeHtml(data.unitsConsumed)} kWh &times; ${escapeHtml(formatINR(data.perUnitRate, 2))}</div>
                 </td>
-                <td style="padding:12px;font-size:14px;text-align:right;border-bottom:1px solid #e2e8f0;font-weight:500;">${escapeHtml(formatINR(data.unitCost, 2))}</td>
+                <td style="padding:${rowPad};font-size:14px;text-align:right;border-bottom:1px solid #e2e8f0;font-weight:500;">${escapeHtml(formatINR(data.unitCost, 2))}</td>
               </tr>
               <tr>
-                <td style="padding:12px;font-size:14px;border-bottom:1px solid #e2e8f0;">
+                <td style="padding:${rowPad};font-size:14px;border-bottom:1px solid #e2e8f0;">
                   <div style="font-weight:600;color:#0f172a;">Shared Facility Electricity</div>
                   <div style="font-size:12px;color:#64748b;">Equal share of fixed demand &amp; connection charges</div>
                 </td>
-                <td style="padding:12px;font-size:14px;text-align:right;border-bottom:1px solid #e2e8f0;font-weight:500;">${escapeHtml(formatINR(data.fixedCost, 2))}</td>
+                <td style="padding:${rowPad};font-size:14px;text-align:right;border-bottom:1px solid #e2e8f0;font-weight:500;">${escapeHtml(formatINR(data.fixedCost, 2))}</td>
               </tr>
               <tr>
-                <td style="padding:12px;font-size:14px;border-bottom:1px solid #e2e8f0;">
+                <td style="padding:${rowPad};font-size:14px;border-bottom:1px solid #e2e8f0;">
                   <div style="font-weight:600;color:#0f172a;">Maintenance Fee</div>
                   <div style="font-size:12px;color:#64748b;">Monthly common area maintenance &amp; water charges</div>
                 </td>
-                <td style="padding:12px;font-size:14px;text-align:right;border-bottom:1px solid #e2e8f0;font-weight:500;">${escapeHtml(formatINR(data.maintenance, 2))}</td>
+                <td style="padding:${rowPad};font-size:14px;text-align:right;border-bottom:1px solid #e2e8f0;font-weight:500;">${escapeHtml(formatINR(data.maintenance, 2))}</td>
+              </tr>
+              ${
+                hasAdjustments
+                  ? `
+              <tr style="background:#f8fafc;">
+                <td style="padding:${rowPad};font-size:13px;font-weight:600;color:#334155;border-bottom:1px solid #e2e8f0;">Current Month Utility Subtotal</td>
+                <td style="padding:${rowPad};font-size:13px;text-align:right;font-weight:600;color:#334155;border-bottom:1px solid #e2e8f0;">${escapeHtml(formatINR(baseUtility, 2))}</td>
+              </tr>`
+                  : ""
+              }
+              ${carryForwardRowsHtml}
+              ${deductionRowsHtml}
+              ${
+                partialPaid > 0
+                  ? `
+              <tr style="background:#f1f5f9;">
+                <td style="padding:12px;font-size:14px;font-weight:700;color:#0f172a;border-bottom:1px solid #cbd5e1;">Net Utility &amp; Maintenance Due</td>
+                <td style="padding:12px;font-size:15px;font-weight:700;text-align:right;color:#0f172a;border-bottom:1px solid #cbd5e1;">${escapeHtml(formatINR(data.totalDue))}</td>
+              </tr>
+              <tr style="background:#eff6ff;">
+                <td style="padding:${rowPad};font-size:13px;border-bottom:1px solid #e2e8f0;">
+                  <div style="font-weight:600;color:#1d4ed8;">Less: Utility Paid So Far (Partial)</div>
+                  <div style="font-size:11px;color:#475569;">Received mid-cycle payment</div>
+                </td>
+                <td style="padding:${rowPad};font-size:13px;text-align:right;border-bottom:1px solid #e2e8f0;font-weight:600;color:#1d4ed8;">- ${escapeHtml(formatINR(partialPaid, 2))}</td>
               </tr>
               <tr style="background:#0f172a;color:#ffffff;">
-                <td style="padding:14px 12px;font-size:16px;font-weight:700;">Total Utility &amp; Maintenance Due</td>
+                <td style="padding:14px 12px;font-size:16px;font-weight:700;">Remaining Utility Payable</td>
+                <td style="padding:14px 12px;font-size:18px;font-weight:700;text-align:right;">${escapeHtml(formatINR(remainingPayable))}</td>
+              </tr>`
+                  : `
+              <tr style="background:#0f172a;color:#ffffff;">
+                <td style="padding:14px 12px;font-size:16px;font-weight:700;">${hasAdjustments ? "Net Utility &amp; Maintenance Due" : "Total Utility &amp; Maintenance Due"}</td>
                 <td style="padding:14px 12px;font-size:18px;font-weight:700;text-align:right;">${escapeHtml(formatINR(data.totalDue))}</td>
-              </tr>
+              </tr>`
+              }
             </tbody>
           </table>
         </div>
         ${
-          qrDataUrl && data.upiId
+          excessCredit > 0
             ? `
-        <div style="margin-top:24px;display:flex;align-items:center;justify-content:space-between;gap:16px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:16px 20px;">
+        <div style="margin-top:14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:10px 14px;font-size:12px;color:#065f46;">
+          <strong>Excess Utility Credit Carried Forward:</strong> ${escapeHtml(formatINR(excessCredit, 2))} will be automatically credited toward next month&apos;s utility bill.
+        </div>`
+            : ""
+        }
+        ${
+          qrDataUrl && data.upiId && remainingPayable > 0
+            ? `
+        <div style="margin-top:20px;display:flex;align-items:center;justify-content:space-between;gap:16px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:16px 20px;">
           <div>
             <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:#475569;font-weight:700;">Scan &amp; Pay Utility Bill via UPI</div>
             <div style="font-size:15px;font-weight:700;color:#0f172a;margin-top:4px;">${escapeHtml(payeeDisplay)}</div>
             <div style="font-size:12px;color:#334155;margin-top:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">UPI ID: ${escapeHtml(data.upiId)}</div>
-            <div style="font-size:12px;color:#0f172a;font-weight:600;margin-top:4px;">Exact Bill Amount: ${escapeHtml(formatINR(data.totalDue))}</div>
+            <div style="font-size:12px;color:#0f172a;font-weight:600;margin-top:4px;">Exact Payable Amount: ${escapeHtml(formatINR(remainingPayable))}${partialPaid > 0 ? ` (after ${escapeHtml(formatINR(partialPaid))} partial paid)` : ""}</div>
             <div style="font-size:11px;color:#64748b;margin-top:2px;">Works with Google Pay, PhonePe, Paytm &amp; BHIM</div>
           </div>
           <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;padding:6px;flex-shrink:0;">
@@ -171,12 +299,19 @@ async function renderPdfPages(invoices: PdfInvoiceData[]): Promise<jsPDF> {
         pdf.addPage();
       }
       const inv = invoices[i];
-      const upiUri = buildUpiPaymentUri({
-        upiId: inv.upiId,
-        payeeName: inv.upiPayeeName || inv.propertyName,
-        amount: inv.totalDue,
-        note: `Space #${inv.shop} ${inv.billingMonth} Utility`,
-      });
+      const remainingPayable = Math.max(
+        0,
+        Math.round((inv.totalDue - (inv.utilityPartialPaid ?? 0)) * 100) / 100
+      );
+      const upiUri =
+        remainingPayable > 0
+          ? buildUpiPaymentUri({
+              upiId: inv.upiId,
+              payeeName: inv.upiPayeeName || inv.propertyName,
+              amount: remainingPayable,
+              note: `Space #${inv.shop} ${inv.billingMonth} Utility`,
+            })
+          : null;
       const qrDataUrl = upiUri
         ? await QRCode.toDataURL(upiUri, {
             width: 220,

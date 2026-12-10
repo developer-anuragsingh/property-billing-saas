@@ -1,7 +1,16 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { AlertTriangle, Building2, Loader2, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Building2,
+  Check,
+  Loader2,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { InfoHint } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,7 +26,13 @@ import { Label } from "@/components/ui/label";
 import { PillSwitch } from "@/components/ui/pill-switch";
 import { STANDARD_MAINTENANCE_FEE, formatINR } from "@/lib/billing-math";
 import { isValidUpiId } from "@/lib/export-utils";
-import type { Property, PropertyStatus } from "@/types/billing";
+import type { DeductionPreset, Property, PropertyStatus } from "@/types/billing";
+
+const COMMON_DEDUCTION_PRESETS: DeductionPreset[] = [
+  { id: "preset-cleaning", label: "Common Area Cleaning (Cash Paid)", amount: 500 },
+  { id: "preset-watchman", label: "Watchman / Security Cash Paid", amount: 700 },
+  { id: "preset-diesel", label: "Generator Diesel Cash Paid", amount: 400 },
+];
 
 interface PropertyModalProps {
   open: boolean;
@@ -31,6 +46,7 @@ interface PropertyModalProps {
     maintenanceFee: number;
     upiId: string;
     upiPayeeName: string;
+    deductionPresets: DeductionPreset[];
   }) => Promise<void>;
   onDelete?: (propertyId: string) => Promise<void>;
 }
@@ -55,6 +71,16 @@ export function PropertyModal({
   const [upiPayeeName, setUpiPayeeName] = useState(
     property?.upiPayeeName ?? ""
   );
+  const [deductionPresets, setDeductionPresets] = useState<DeductionPreset[]>(
+    () => property?.deductionPresets ?? []
+  );
+  const [presetLabelDraft, setPresetLabelDraft] = useState("");
+  const [presetAmtDraft, setPresetAmtDraft] = useState("");
+  const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
+  const [confirmDeletePreset, setConfirmDeletePreset] =
+    useState<DeductionPreset | null>(null);
+  const [presetHint, setPresetHint] = useState<string | null>(null);
+
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -66,10 +92,51 @@ export function PropertyModal({
       maintenanceFee: number;
       upiId: string;
       upiPayeeName: string;
+      deductionPresets: DeductionPreset[];
     };
     changes: string[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  function resetPresetDraft() {
+    setEditingPresetId(null);
+    setPresetLabelDraft("");
+    setPresetAmtDraft("");
+    setPresetHint(null);
+  }
+
+  function handleCommitPreset() {
+    const cleanLabel = presetLabelDraft.trim();
+    const parsedAmt = Math.max(0, Math.round(Number(presetAmtDraft) || 0));
+    if (!cleanLabel) {
+      setPresetHint("Enter a preset name (e.g., Common Area Cleaning).");
+      return;
+    }
+    if (editingPresetId) {
+      setDeductionPresets((prev) =>
+        prev.map((p) =>
+          p.id === editingPresetId
+            ? { ...p, label: cleanLabel.slice(0, 120), amount: parsedAmt }
+            : p
+        )
+      );
+      resetPresetDraft();
+      return;
+    }
+    if (deductionPresets.length >= 12) {
+      setPresetHint("Maximum 12 deduction presets allowed per property.");
+      return;
+    }
+    setDeductionPresets((prev) => [
+      ...prev,
+      {
+        id: `preset-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        label: cleanLabel.slice(0, 120),
+        amount: parsedAmt,
+      },
+    ]);
+    resetPresetDraft();
+  }
 
   async function executeSave(payload: {
     name: string;
@@ -78,6 +145,7 @@ export function PropertyModal({
     maintenanceFee: number;
     upiId: string;
     upiPayeeName: string;
+    deductionPresets: DeductionPreset[];
   }) {
     setError(null);
     setSaving(true);
@@ -109,6 +177,11 @@ export function PropertyModal({
       return;
     }
 
+    if (confirmDeletePreset) {
+      setError("Confirm or cancel the pending preset removal first.");
+      return;
+    }
+
     const payload = {
       name: name.trim(),
       address: address.trim(),
@@ -116,6 +189,7 @@ export function PropertyModal({
       maintenanceFee: Math.round(parsedMaint),
       upiId: trimmedUpi,
       upiPayeeName: upiPayeeName.trim(),
+      deductionPresets,
     };
 
     if (property) {
@@ -148,6 +222,17 @@ export function PropertyModal({
         property.status === "Inactive" ? "Inactive" : "Active";
       if (prevStatus !== payload.status) {
         changes.push(`Visibility Status: ${prevStatus} → ${payload.status}`);
+      }
+      const prevPresetSig = (property.deductionPresets ?? [])
+        .map((p) => `${p.label}:${p.amount}`)
+        .join("|");
+      const nextPresetSig = payload.deductionPresets
+        .map((p) => `${p.label}:${p.amount}`)
+        .join("|");
+      if (prevPresetSig !== nextPresetSig) {
+        changes.push(
+          `Deduction Presets: ${property.deductionPresets?.length ?? 0} → ${payload.deductionPresets.length} saved`
+        );
       }
 
       if (changes.length === 0) {
@@ -308,6 +393,158 @@ export function PropertyModal({
                 onChange={(e) => setUpiPayeeName(e.target.value)}
               />
             </div>
+          </div>
+
+          <div className="rounded-xl border border-border/80 bg-muted/25 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold flex items-center gap-1.5">
+                <span>Deduction Presets Catalog (Optional)</span>
+                <InfoHint text="Reusable deduction templates (e.g., Cleaning Cash Paid) for fast 1-click assignment to tenants or bills." />
+              </div>
+              {deductionPresets.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDeductionPresets(COMMON_DEDUCTION_PRESETS)}
+                  className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                >
+                  + Load Common Defaults
+                </button>
+              )}
+            </div>
+
+            {deductionPresets.length > 0 && (
+              <div className="space-y-1.5">
+                {deductionPresets.map((preset) => (
+                  <div
+                    key={preset.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-card px-2.5 py-1.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-medium truncate">{preset.label}</span>
+                      <span className="ml-2 font-mono text-[11px] text-muted-foreground">
+                        {preset.amount > 0 ? formatINR(preset.amount) : "Custom ₹"}
+                      </span>
+                    </div>
+                    <div className="inline-flex items-center gap-1 shrink-0">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6"
+                        title={`Edit ${preset.label}`}
+                        onClick={() => {
+                          setConfirmDeletePreset(null);
+                          setEditingPresetId(preset.id);
+                          setPresetLabelDraft(preset.label);
+                          setPresetAmtDraft(
+                            preset.amount > 0 ? String(preset.amount) : ""
+                          );
+                        }}
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 text-destructive hover:text-destructive"
+                        title={`Delete ${preset.label}`}
+                        onClick={() => setConfirmDeletePreset(preset)}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {confirmDeletePreset && (
+              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-destructive font-medium">
+                  Remove preset <strong>{confirmDeletePreset.label}</strong>?
+                </span>
+                <div className="inline-flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-6 px-2 text-xs"
+                    onClick={() => setConfirmDeletePreset(null)}
+                  >
+                    Keep
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    className="h-6 px-2 text-xs"
+                    onClick={() => {
+                      if (editingPresetId === confirmDeletePreset.id) {
+                        resetPresetDraft();
+                      }
+                      setDeductionPresets((prev) =>
+                        prev.filter((p) => p.id !== confirmDeletePreset.id)
+                      );
+                      setConfirmDeletePreset(null);
+                    }}
+                  >
+                    Confirm
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-[1fr_92px_auto] gap-1.5">
+              <Input
+                type="text"
+                maxLength={120}
+                placeholder="Preset name (e.g., Cleaning)"
+                value={presetLabelDraft}
+                onChange={(e) => {
+                  setPresetLabelDraft(e.target.value);
+                  if (presetHint) setPresetHint(null);
+                }}
+              />
+              <Input
+                type="number"
+                min={0}
+                step="1"
+                placeholder="₹ (opt.)"
+                value={presetAmtDraft}
+                onChange={(e) => setPresetAmtDraft(e.target.value)}
+              />
+              <div className="inline-flex items-center gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-9 px-2.5"
+                  disabled={!presetLabelDraft.trim()}
+                  onClick={handleCommitPreset}
+                >
+                  {editingPresetId ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Plus className="h-3.5 w-3.5" />
+                  )}
+                </Button>
+                {editingPresetId && (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-9 w-8"
+                    onClick={resetPresetDraft}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+              </div>
+            </div>
+            {presetHint && (
+              <p className="text-[11px] text-destructive">{presetHint}</p>
+            )}
           </div>
 
           <div className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/35 p-3.5">

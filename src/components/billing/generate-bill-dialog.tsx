@@ -1,7 +1,18 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
-import { AlertTriangle, Loader2, Lock, Receipt, Unlock } from "lucide-react";
+import { Fragment, useMemo, useState, type FormEvent } from "react";
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  Lock,
+  Plus,
+  Receipt,
+  SlidersHorizontal,
+  Trash2,
+  Unlock,
+} from "lucide-react";
 import { InfoHint } from "@/components/ui/tooltip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -27,10 +38,16 @@ import {
 import {
   STANDARD_MAINTENANCE_FEE,
   calculateMonthlyBilling,
+  computeCarryForwardForSpace,
   formatINR,
+  formatMonthLabel,
   validateMonthlyBillingDraft,
 } from "@/lib/billing-math";
 import type {
+  CarryForwardEntry,
+  DeductionPreset,
+  Invoice,
+  InvoiceDeductionItem,
   MeterReadingDraft,
   MonthlyBillingCalculation,
   Space,
@@ -43,7 +60,20 @@ interface GenerateBillDialogProps {
   defaultMaintenanceFee?: number;
   activeSpaces: Space[];
   existingMonths: string[];
+  priorInvoices?: Invoice[];
+  propertyPresets?: DeductionPreset[];
   onGenerate: (calculation: MonthlyBillingCalculation) => Promise<void>;
+}
+
+interface ManualCfDraft {
+  type: "arrears" | "credit";
+  amount: string;
+  description: string;
+}
+
+interface OneTimeFormDraft {
+  label: string;
+  amount: string;
 }
 
 function getDefaultNextMonth(existingMonths: string[]): string {
@@ -66,6 +96,8 @@ export function GenerateBillDialog({
   defaultMaintenanceFee = STANDARD_MAINTENANCE_FEE,
   activeSpaces,
   existingMonths,
+  priorInvoices = [],
+  propertyPresets = [],
   onGenerate,
 }: GenerateBillDialogProps) {
   const [billingMonth, setBillingMonth] = useState(() =>
@@ -88,6 +120,63 @@ export function GenerateBillDialog({
     }
     return init;
   });
+
+  // Layer 1/Auto: carry-forward entries detected from prior unpaid / excess-credit invoices
+  const autoCarryForwardBySpace = useMemo(() => {
+    const map: Record<string, CarryForwardEntry[]> = {};
+    for (const s of activeSpaces) {
+      map[s.id] = computeCarryForwardForSpace(s.id, priorInvoices);
+    }
+    return map;
+  }, [activeSpaces, priorInvoices]);
+
+  const [enabledAutoCf, setEnabledAutoCf] = useState<
+    Record<string, Record<string, boolean>>
+  >(() => {
+    const init: Record<string, Record<string, boolean>> = {};
+    for (const s of activeSpaces) {
+      const detected = computeCarryForwardForSpace(s.id, priorInvoices);
+      const flags: Record<string, boolean> = {};
+      for (const entry of detected) {
+        flags[entry.sourceInvoiceId] = true;
+      }
+      init[s.id] = flags;
+    }
+    return init;
+  });
+
+  const [manualCfBySpace, setManualCfBySpace] = useState<
+    Record<string, ManualCfDraft>
+  >({});
+
+  // Layer 3: recurring deductions checked by default + per-cycle overrides + one-time additions
+  const [enabledRecurring, setEnabledRecurring] = useState<
+    Record<string, Record<string, boolean>>
+  >(() => {
+    const init: Record<string, Record<string, boolean>> = {};
+    for (const s of activeSpaces) {
+      const flags: Record<string, boolean> = {};
+      for (const rule of s.recurringDeductions ?? []) {
+        flags[rule.id] = Boolean(rule.active && rule.amount > 0);
+      }
+      init[s.id] = flags;
+    }
+    return init;
+  });
+
+  const [recurringAmtOverride, setRecurringAmtOverride] = useState<
+    Record<string, Record<string, string>>
+  >({});
+  const [oneTimeBySpace, setOneTimeBySpace] = useState<
+    Record<string, InvoiceDeductionItem[]>
+  >({});
+  const [oneTimeDraftBySpace, setOneTimeDraftBySpace] = useState<
+    Record<string, OneTimeFormDraft>
+  >({});
+  const [expandedAdjustments, setExpandedAdjustments] = useState<
+    Record<string, boolean>
+  >({});
+  const [oneTimeSeq, setOneTimeSeq] = useState(1);
   const [unlockedSpaces, setUnlockedSpaces] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -97,17 +186,74 @@ export function GenerateBillDialog({
       billingMonth,
       masterTotal: Number(masterTotal) || 0,
       masterFixed: Number(masterFixed) || 0,
-      readings: activeSpaces.map(
-        (s) =>
-          readings[s.id] ?? {
-            spaceId: s.id,
-            prevReading: s.lastReading,
-            currReading: s.lastReading,
-            prevReadingOverridden: false,
+      readings: activeSpaces.map((s) => {
+        const base = readings[s.id] ?? {
+          spaceId: s.id,
+          prevReading: s.lastReading,
+          currReading: s.lastReading,
+          prevReadingOverridden: false,
+        };
+        const autoEntries = (autoCarryForwardBySpace[s.id] ?? []).filter(
+          (entry) => enabledAutoCf[s.id]?.[entry.sourceInvoiceId] !== false
+        );
+        const manual = manualCfBySpace[s.id];
+        const manualAmt = Math.round(Number(manual?.amount) || 0);
+        const carryForwardBreakdown: CarryForwardEntry[] = [...autoEntries];
+        if (manual && manualAmt > 0) {
+          carryForwardBreakdown.push({
+            sourceInvoiceId: "manual",
+            billingMonth: "manual",
+            description:
+              manual.description.trim() ||
+              (manual.type === "credit"
+                ? "Manual utility advance/credit"
+                : "Manual previous balance"),
+            amount: manual.type === "credit" ? -manualAmt : manualAmt,
+          });
+        }
+
+        const recurringItems: InvoiceDeductionItem[] = [];
+        for (const rule of s.recurringDeductions ?? []) {
+          const isOn =
+            enabledRecurring[s.id]?.[rule.id] ??
+            Boolean(rule.active && rule.amount > 0);
+          if (!isOn) continue;
+          const overrideRaw = recurringAmtOverride[s.id]?.[rule.id];
+          const amt =
+            overrideRaw !== undefined
+              ? Math.max(0, Math.round(Number(overrideRaw) || 0))
+              : Math.round(rule.amount);
+          if (amt > 0) {
+            recurringItems.push({
+              id: rule.id,
+              label: rule.label,
+              amount: amt,
+              kind: "recurring",
+            });
           }
-      ),
+        }
+        const oneTimes = oneTimeBySpace[s.id] ?? [];
+
+        return {
+          ...base,
+          carryForwardBreakdown,
+          deductions: [...recurringItems, ...oneTimes],
+        };
+      }),
     }),
-    [activeSpaces, billingMonth, masterFixed, masterTotal, readings]
+    [
+      activeSpaces,
+      autoCarryForwardBySpace,
+      billingMonth,
+      enabledAutoCf,
+      enabledRecurring,
+      manualCfBySpace,
+      masterFixed,
+      masterTotal,
+      oneTimeBySpace,
+      readings,
+      recurringAmtOverride,
+    ]
   );
 
   const validationErrors = useMemo(
@@ -130,6 +276,48 @@ export function GenerateBillDialog({
     () => new Map(preview.items.map((item) => [item.spaceId, item])),
     [preview.items]
   );
+
+  const adjustmentSummary = useMemo(() => {
+    let cfSpaces = 0;
+    let dedSpaces = 0;
+    for (const item of preview.items) {
+      if (item.carryForwardAmount !== 0) cfSpaces += 1;
+      if (item.deductionTotal > 0) dedSpaces += 1;
+    }
+    return { cfSpaces, dedSpaces };
+  }, [preview.items]);
+
+  function addOneTimeDeduction(
+    spaceId: string,
+    labelInput: string,
+    amountInput: number
+  ) {
+    const label = labelInput.trim().slice(0, 120);
+    const amount = Math.round(amountInput);
+    if (!label || !Number.isFinite(amount) || amount <= 0) return;
+    const item: InvoiceDeductionItem = {
+      id: `ot-${billingMonth || "bill"}-${oneTimeSeq}`,
+      label,
+      amount,
+      kind: "one-time",
+    };
+    setOneTimeSeq((n) => n + 1);
+    setOneTimeBySpace((prev) => ({
+      ...prev,
+      [spaceId]: [...(prev[spaceId] ?? []), item].slice(0, 12),
+    }));
+    setOneTimeDraftBySpace((prev) => ({
+      ...prev,
+      [spaceId]: { label: "", amount: "" },
+    }));
+  }
+
+  function removeOneTimeDeduction(spaceId: string, id: string) {
+    setOneTimeBySpace((prev) => ({
+      ...prev,
+      [spaceId]: (prev[spaceId] ?? []).filter((d) => d.id !== id),
+    }));
+  }
 
   function updateReading(
     spaceId: string,
@@ -292,6 +480,22 @@ export function GenerateBillDialog({
             </div>
           </div>
 
+          {(adjustmentSummary.cfSpaces > 0 || adjustmentSummary.dedSpaces > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-amber-800 dark:text-amber-300">
+                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Auto-applied utility adjustments:{" "}
+                  <strong>{adjustmentSummary.cfSpaces}</strong> space(s) with carry-forward balance,{" "}
+                  <strong>{adjustmentSummary.dedSpaces}</strong> space(s) with utility deductions.
+                </span>
+              </div>
+              <span className="text-[11px] text-muted-foreground">
+                Click &ldquo;Adjust&rdquo; on any row to customize for this month only.
+              </span>
+            </div>
+          )}
+
           <div className="overflow-auto flex-1 min-h-0 border rounded-md">
             <Table>
               <TableHeader>
@@ -301,6 +505,7 @@ export function GenerateBillDialog({
                   <TableHead>Curr Reading (kWh)</TableHead>
                   <TableHead className="text-right">Units</TableHead>
                   <TableHead className="text-right">Energy Cost</TableHead>
+                  <TableHead>Carry-Fwd &amp; Deductions</TableHead>
                   <TableHead className="text-right">Utility Total Due</TableHead>
                 </TableRow>
               </TableHeader>
@@ -308,7 +513,7 @@ export function GenerateBillDialog({
                 {activeSpaces.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={6}
+                      colSpan={7}
                       className="text-center text-muted-foreground py-8"
                     >
                       No Active spaces found. Add or activate spaces in Spaces Directory first.
@@ -324,81 +529,469 @@ export function GenerateBillDialog({
                     };
                     const isUnlocked = Boolean(unlockedSpaces[space.id]);
                     const line = previewMap.get(space.id);
+                    const isExpanded = Boolean(expandedAdjustments[space.id]);
+                    const autoEntries = autoCarryForwardBySpace[space.id] ?? [];
+                    const recurringRules = space.recurringDeductions ?? [];
+                    const oneTimes = oneTimeBySpace[space.id] ?? [];
+                    const oneTimeDraft = oneTimeDraftBySpace[space.id] ?? {
+                      label: "",
+                      amount: "",
+                    };
+                    const manualCf = manualCfBySpace[space.id] ?? {
+                      type: "arrears" as const,
+                      amount: "",
+                      description: "",
+                    };
+                    const cfAmt = line?.carryForwardAmount ?? 0;
+                    const dedAmt = line?.deductionTotal ?? 0;
+                    const excessCredit = line?.excessCreditGenerated ?? 0;
 
                     return (
-                      <TableRow key={space.id}>
-                        <TableCell>
-                          <div className="font-medium">
-                            {space.shop} — {space.businessName}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {space.type} • {space.name}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5">
+                      <Fragment key={space.id}>
+                        <TableRow>
+                          <TableCell>
+                            <div className="font-medium">
+                              {space.shop} — {space.businessName}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {space.type} • {space.name}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1.5">
+                              <Input
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                className="w-28 font-mono"
+                                disabled={!isUnlocked}
+                                value={entry.prevReading}
+                                onChange={(e) =>
+                                  updateReading(space.id, {
+                                    prevReading: Number(e.target.value) || 0,
+                                    prevReadingOverridden: true,
+                                  })
+                                }
+                              />
+                              <Button
+                                type="button"
+                                variant={isUnlocked ? "secondary" : "ghost"}
+                                size="icon"
+                                title={
+                                  isUnlocked
+                                    ? "Reset to saved reading & lock"
+                                    : "Unlock previous reading (faulty/replaced meter)"
+                                }
+                                onClick={() => toggleUnlockPrev(space)}
+                              >
+                                {isUnlocked ? (
+                                  <Unlock className="h-4 w-4 text-tone-outstanding" />
+                                ) : (
+                                  <Lock className="h-4 w-4 text-muted-foreground" />
+                                )}
+                              </Button>
+                            </div>
+                            {isUnlocked && (
+                              <Badge variant="outline" className="mt-1 text-[10px]">
+                                Meter override active
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell>
                             <Input
                               type="number"
                               min={0}
                               step="0.01"
                               className="w-28 font-mono"
-                              disabled={!isUnlocked}
-                              value={entry.prevReading}
+                              value={entry.currReading}
                               onChange={(e) =>
                                 updateReading(space.id, {
-                                  prevReading: Number(e.target.value) || 0,
-                                  prevReadingOverridden: true,
+                                  currReading: Number(e.target.value) || 0,
                                 })
                               }
                             />
-                            <Button
-                              type="button"
-                              variant={isUnlocked ? "secondary" : "ghost"}
-                              size="icon"
-                              title={
-                                isUnlocked
-                                  ? "Reset to saved reading & lock"
-                                  : "Unlock previous reading (faulty/replaced meter)"
-                              }
-                              onClick={() => toggleUnlockPrev(space)}
-                            >
-                              {isUnlocked ? (
-                                <Unlock className="h-4 w-4 text-tone-outstanding" />
-                              ) : (
-                                <Lock className="h-4 w-4 text-muted-foreground" />
+                          </TableCell>
+                          <TableCell className="text-right font-mono">
+                            {line?.unitsConsumed ?? 0}
+                          </TableCell>
+                          <TableCell className="text-right font-mono">
+                            {formatINR(line?.unitCost ?? 0, 2)}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {cfAmt !== 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    cfAmt > 0
+                                      ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-mono text-[10px]"
+                                      : "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-mono text-[10px]"
+                                  }
+                                >
+                                  {cfAmt > 0 ? "+" : "-"}
+                                  {formatINR(Math.abs(cfAmt))} CF
+                                </Badge>
                               )}
-                            </Button>
-                          </div>
-                          {isUnlocked && (
-                            <Badge variant="outline" className="mt-1 text-[10px]">
-                              Meter override active
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            className="w-28 font-mono"
-                            value={entry.currReading}
-                            onChange={(e) =>
-                              updateReading(space.id, {
-                                currReading: Number(e.target.value) || 0,
-                              })
-                            }
-                          />
-                        </TableCell>
-                        <TableCell className="text-right font-mono">
-                          {line?.unitsConsumed ?? 0}
-                        </TableCell>
-                        <TableCell className="text-right font-mono">
-                          {formatINR(line?.unitCost ?? 0, 2)}
-                        </TableCell>
-                        <TableCell className="text-right font-mono font-semibold">
-                          {formatINR(line?.totalDue ?? 0)}
-                        </TableCell>
-                      </TableRow>
+                              {dedAmt > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-mono text-[10px]"
+                                >
+                                  -{formatINR(dedAmt)} Ded.
+                                </Badge>
+                              )}
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant={isExpanded ? "secondary" : "outline"}
+                                className="h-6 text-[11px]"
+                                onClick={() =>
+                                  setExpandedAdjustments((prev) => ({
+                                    ...prev,
+                                    [space.id]: !prev[space.id],
+                                  }))
+                                }
+                              >
+                                <SlidersHorizontal className="mr-1 h-3 w-3" />
+                                Adjust
+                                {isExpanded ? (
+                                  <ChevronUp className="ml-1 h-3 w-3" />
+                                ) : (
+                                  <ChevronDown className="ml-1 h-3 w-3" />
+                                )}
+                              </Button>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right font-mono">
+                            <div className="font-semibold">
+                              {formatINR(line?.totalDue ?? 0)}
+                            </div>
+                            {(cfAmt !== 0 || dedAmt > 0) && (
+                              <div className="text-[10px] text-muted-foreground">
+                                Base {formatINR(line?.baseUtilityTotal ?? 0)}
+                              </div>
+                            )}
+                            {excessCredit > 0 && (
+                              <div className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                                +{formatINR(excessCredit)} credit next mo
+                              </div>
+                            )}
+                          </TableCell>
+                        </TableRow>
+
+                        {isExpanded && (
+                          <TableRow className="bg-muted/30 hover:bg-muted/30">
+                            <TableCell colSpan={7} className="p-3">
+                              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+                                {/* Left: Carry-Forward & Manual Adjustment */}
+                                <div className="rounded-lg border bg-background p-3 space-y-2.5">
+                                  <div className="font-semibold text-foreground flex items-center justify-between">
+                                    <span>Carry-Forward Balance &amp; Manual Adj.</span>
+                                    <span className="font-mono text-[11px] text-muted-foreground">
+                                      Net: {cfAmt >= 0 ? "+" : "-"}
+                                      {formatINR(Math.abs(cfAmt))}
+                                    </span>
+                                  </div>
+
+                                  {autoEntries.length > 0 ? (
+                                    <div className="space-y-1.5">
+                                      {autoEntries.map((cf) => {
+                                        const checked =
+                                          enabledAutoCf[space.id]?.[
+                                            cf.sourceInvoiceId
+                                          ] !== false;
+                                        return (
+                                          <label
+                                            key={cf.sourceInvoiceId}
+                                            className="flex items-center justify-between gap-2 rounded border px-2 py-1.5 cursor-pointer hover:bg-muted/40"
+                                          >
+                                            <span className="flex items-center gap-2 min-w-0">
+                                              <input
+                                                type="checkbox"
+                                                checked={checked}
+                                                onChange={(e) =>
+                                                  setEnabledAutoCf((prev) => ({
+                                                    ...prev,
+                                                    [space.id]: {
+                                                      ...(prev[space.id] ?? {}),
+                                                      [cf.sourceInvoiceId]:
+                                                        e.target.checked,
+                                                    },
+                                                  }))
+                                                }
+                                              />
+                                              <span className="truncate">
+                                                {formatMonthLabel(cf.billingMonth)} —{" "}
+                                                {cf.description}
+                                              </span>
+                                            </span>
+                                            <span
+                                              className={`font-mono font-semibold shrink-0 ${
+                                                cf.amount > 0
+                                                  ? "text-amber-600 dark:text-amber-400"
+                                                  : "text-emerald-600 dark:text-emerald-400"
+                                              }`}
+                                            >
+                                              {cf.amount > 0 ? "+" : "-"}
+                                              {formatINR(Math.abs(cf.amount))}
+                                            </span>
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                  ) : (
+                                    <p className="text-[11px] text-muted-foreground">
+                                      No unpaid utility balance or prior credit detected.
+                                    </p>
+                                  )}
+
+                                  <div className="pt-1.5 border-t space-y-1.5">
+                                    <div className="text-[11px] font-medium text-muted-foreground">
+                                      Optional Manual Adjustment (Utility only)
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <select
+                                        aria-label={`Manual adjustment type for ${space.shop}`}
+                                        className="h-7 rounded-md border bg-background px-2 text-xs"
+                                        value={manualCf.type}
+                                        onChange={(e) =>
+                                          setManualCfBySpace((prev) => ({
+                                            ...prev,
+                                            [space.id]: {
+                                              ...manualCf,
+                                              type:
+                                                e.target.value === "credit"
+                                                  ? "credit"
+                                                  : "arrears",
+                                            },
+                                          }))
+                                        }
+                                      >
+                                        <option value="arrears">+ Add Arrears</option>
+                                        <option value="credit">- Advance Credit</option>
+                                      </select>
+                                      <Input
+                                        type="number"
+                                        min={0}
+                                        placeholder="₹ Amt"
+                                        className="h-7 w-24 font-mono text-xs"
+                                        value={manualCf.amount}
+                                        onChange={(e) =>
+                                          setManualCfBySpace((prev) => ({
+                                            ...prev,
+                                            [space.id]: {
+                                              ...manualCf,
+                                              amount: e.target.value,
+                                            },
+                                          }))
+                                        }
+                                      />
+                                      <Input
+                                        type="text"
+                                        placeholder="Reason / note"
+                                        className="h-7 flex-1 min-w-[120px] text-xs"
+                                        value={manualCf.description}
+                                        onChange={(e) =>
+                                          setManualCfBySpace((prev) => ({
+                                            ...prev,
+                                            [space.id]: {
+                                              ...manualCf,
+                                              description: e.target.value,
+                                            },
+                                          }))
+                                        }
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Right: Recurring Override & One-Time Utility Deductions */}
+                                <div className="rounded-lg border bg-background p-3 space-y-2.5">
+                                  <div className="font-semibold text-foreground flex items-center justify-between">
+                                    <span>Utility Deductions (Never affects Rent)</span>
+                                    <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
+                                      -{formatINR(dedAmt)}
+                                    </span>
+                                  </div>
+
+                                  {recurringRules.length > 0 && (
+                                    <div className="space-y-1.5">
+                                      <div className="text-[11px] font-medium text-muted-foreground">
+                                        Recurring Rules (override for this month only)
+                                      </div>
+                                      {recurringRules.map((rule) => {
+                                        const isOn =
+                                          enabledRecurring[space.id]?.[rule.id] ??
+                                          Boolean(rule.active && rule.amount > 0);
+                                        const overrideVal =
+                                          recurringAmtOverride[space.id]?.[rule.id] ??
+                                          String(rule.amount);
+                                        return (
+                                          <div
+                                            key={rule.id}
+                                            className="flex items-center justify-between gap-2 rounded border px-2 py-1"
+                                          >
+                                            <label className="flex items-center gap-2 cursor-pointer min-w-0">
+                                              <input
+                                                type="checkbox"
+                                                checked={isOn}
+                                                onChange={(e) =>
+                                                  setEnabledRecurring((prev) => ({
+                                                    ...prev,
+                                                    [space.id]: {
+                                                      ...(prev[space.id] ?? {}),
+                                                      [rule.id]: e.target.checked,
+                                                    },
+                                                  }))
+                                                }
+                                              />
+                                              <span className="truncate font-medium">
+                                                {rule.label}
+                                              </span>
+                                            </label>
+                                            <div className="flex items-center gap-1 shrink-0">
+                                              <span className="text-[11px] text-muted-foreground">₹</span>
+                                              <Input
+                                                type="number"
+                                                min={0}
+                                                disabled={!isOn}
+                                                className="h-6 w-20 font-mono text-xs"
+                                                value={overrideVal}
+                                                onChange={(e) =>
+                                                  setRecurringAmtOverride((prev) => ({
+                                                    ...prev,
+                                                    [space.id]: {
+                                                      ...(prev[space.id] ?? {}),
+                                                      [rule.id]: e.target.value,
+                                                    },
+                                                  }))
+                                                }
+                                              />
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+
+                                  {oneTimes.length > 0 && (
+                                    <div className="space-y-1">
+                                      <div className="text-[11px] font-medium text-muted-foreground">
+                                        One-Time Deductions (This Month)
+                                      </div>
+                                      {oneTimes.map((ot) => (
+                                        <div
+                                          key={ot.id}
+                                          className="flex items-center justify-between gap-2 rounded border border-emerald-500/25 bg-emerald-500/5 px-2 py-1"
+                                        >
+                                          <span className="truncate">{ot.label}</span>
+                                          <div className="flex items-center gap-1.5 shrink-0">
+                                            <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                                              -{formatINR(ot.amount)}
+                                            </span>
+                                            <Button
+                                              type="button"
+                                              variant="ghost"
+                                              size="icon-xs"
+                                              onClick={() =>
+                                                removeOneTimeDeduction(space.id, ot.id)
+                                              }
+                                              aria-label={`Remove ${ot.label}`}
+                                            >
+                                              <Trash2 className="h-3 w-3 text-destructive" />
+                                            </Button>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  <div className="pt-1.5 border-t space-y-1.5">
+                                    {propertyPresets.length > 0 && (
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        <span className="text-[11px] text-muted-foreground mr-1">
+                                          Quick add:
+                                        </span>
+                                        {propertyPresets.map((preset) => (
+                                          <Button
+                                            key={preset.id}
+                                            type="button"
+                                            size="xs"
+                                            variant="outline"
+                                            className="h-5 px-1.5 text-[10px]"
+                                            onClick={() =>
+                                              addOneTimeDeduction(
+                                                space.id,
+                                                preset.label,
+                                                preset.amount
+                                              )
+                                            }
+                                          >
+                                            + {preset.label} (₹{preset.amount})
+                                          </Button>
+                                        ))}
+                                      </div>
+                                    )}
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <Input
+                                        type="text"
+                                        placeholder="One-time reason (e.g., Bulb/Plumber)"
+                                        className="h-7 flex-1 min-w-[140px] text-xs"
+                                        value={oneTimeDraft.label}
+                                        onChange={(e) =>
+                                          setOneTimeDraftBySpace((prev) => ({
+                                            ...prev,
+                                            [space.id]: {
+                                              ...oneTimeDraft,
+                                              label: e.target.value,
+                                            },
+                                          }))
+                                        }
+                                      />
+                                      <Input
+                                        type="number"
+                                        min={1}
+                                        placeholder="₹ Amt"
+                                        className="h-7 w-20 font-mono text-xs"
+                                        value={oneTimeDraft.amount}
+                                        onChange={(e) =>
+                                          setOneTimeDraftBySpace((prev) => ({
+                                            ...prev,
+                                            [space.id]: {
+                                              ...oneTimeDraft,
+                                              amount: e.target.value,
+                                            },
+                                          }))
+                                        }
+                                      />
+                                      <Button
+                                        type="button"
+                                        size="xs"
+                                        variant="secondary"
+                                        className="h-7"
+                                        disabled={
+                                          !oneTimeDraft.label.trim() ||
+                                          !(Number(oneTimeDraft.amount) > 0)
+                                        }
+                                        onClick={() =>
+                                          addOneTimeDeduction(
+                                            space.id,
+                                            oneTimeDraft.label,
+                                            Number(oneTimeDraft.amount)
+                                          )
+                                        }
+                                      >
+                                        <Plus className="mr-1 h-3 w-3" />
+                                        Add
+                                      </Button>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </Fragment>
                     );
                   })
                 )}
