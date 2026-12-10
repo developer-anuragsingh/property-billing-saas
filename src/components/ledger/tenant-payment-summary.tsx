@@ -30,7 +30,16 @@ import { SPRING_PILL } from "@/components/motion/motion-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { PillSwitch } from "@/components/ui/pill-switch";
 import {
   Select,
@@ -49,6 +58,7 @@ import {
 } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast-provider";
 import {
+  formatINR,
   formatMonthLabel,
   getInvoiceElectricityAmount,
   getInvoiceMaintenanceShare,
@@ -96,6 +106,12 @@ interface TenantPaymentSummaryViewProps {
     invoiceId: string,
     field: "rentPaid" | "electricityPaid" | "maintenancePaid",
     value: boolean,
+    paymentMode?: PaymentMode
+  ) => Promise<void>;
+  onRecordUtilityPartialPaid?: (
+    invoiceId: string,
+    partialAmount: number,
+    utilityTargetTotal: number,
     paymentMode?: PaymentMode
   ) => Promise<void>;
 }
@@ -168,6 +184,7 @@ export function TenantPaymentSummaryView({
   propertyScope,
   onPropertyScopeChange,
   onTogglePayment,
+  onRecordUtilityPartialPaid,
 }: TenantPaymentSummaryViewProps) {
   const { maskINR } = usePrivacy();
   const { toast } = useToast();
@@ -178,9 +195,13 @@ export function TenantPaymentSummaryView({
   const [sortBy, setSortBy] = useState<SummarySortBy>("due_desc");
   const [searchQuery, setSearchQuery] = useState("");
   const [includeArchivedSpaces, setIncludeArchivedSpaces] = useState(true);
+  const [includeRentInWhatsApp, setIncludeRentInWhatsApp] = useState(false);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI");
+  const [partialPayTarget, setPartialPayTarget] = useState<Invoice | null>(null);
+  const [partialAmountInput, setPartialAmountInput] = useState("0");
+  const [savingPartial, setSavingPartial] = useState(false);
 
   const activePropertyIds = useMemo(
     () => new Set(activeProperties.map((p) => p.id)),
@@ -268,20 +289,75 @@ export function TenantPaymentSummaryView({
     setTogglingKey(busyKey);
     try {
       await onTogglePayment(invoiceId, field, nextValue, paymentMode);
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : "Failed to update payment status.",
+        "error"
+      );
     } finally {
       setTogglingKey(null);
     }
   }
 
+  function openPartialPayDialog(inv: Invoice) {
+    setPartialPayTarget(inv);
+    setPartialAmountInput(String(Math.max(0, inv.utilityPartialPaid ?? 0)));
+  }
+
+  async function confirmPartialPayment() {
+    if (!partialPayTarget || !onRecordUtilityPartialPaid) return;
+    const parsed = Number(partialAmountInput);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      toast("Enter a valid non-negative partial amount.", "error");
+      return;
+    }
+    const clamped = Math.min(
+      Math.max(0, Math.round(parsed)),
+      partialPayTarget.totalDue
+    );
+    setSavingPartial(true);
+    try {
+      await onRecordUtilityPartialPaid(
+        partialPayTarget.id,
+        clamped,
+        partialPayTarget.totalDue,
+        paymentMode
+      );
+      toast(
+        clamped >= partialPayTarget.totalDue && partialPayTarget.totalDue > 0
+          ? `Full utility payment recorded for #${partialPayTarget.shop}.`
+          : clamped === 0
+            ? `Partial utility payment reset for #${partialPayTarget.shop}.`
+            : `Recorded ${formatINR(clamped)} partial utility payment for #${partialPayTarget.shop}.`
+      );
+      setPartialPayTarget(null);
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : "Failed to save partial payment.",
+        "error"
+      );
+    } finally {
+      setSavingPartial(false);
+    }
+  }
+
   async function handleCopyReminder(summary: TenantPaymentSummary) {
-    const msg = buildTenantConsolidatedPendingMessage(
-      summary,
-      activeRangeMeta.label
-    );
-    await navigator.clipboard.writeText(msg);
-    toast(
-      `Copied pending payment summary for #${summary.shop} (${summary.tenantName}).`
-    );
+    try {
+      const msg = buildTenantConsolidatedPendingMessage(
+        summary,
+        activeRangeMeta.label,
+        { includeRent: includeRentInWhatsApp }
+      );
+      await navigator.clipboard.writeText(msg);
+      toast(
+        `Copied pending payment summary for #${summary.shop} (${summary.tenantName}).`
+      );
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : "Failed to copy payment summary.",
+        "error"
+      );
+    }
   }
 
   function handleExportCsv() {
@@ -506,6 +582,18 @@ export function TenantPaymentSummaryView({
                   </SelectContent>
                 </Select>
               </HoverTip>
+
+              <div className="inline-flex items-center gap-2 rounded-lg border border-border/70 bg-background px-2.5 py-1 text-xs">
+                <PillSwitch
+                  checked={includeRentInWhatsApp}
+                  onCheckedChange={setIncludeRentInWhatsApp}
+                  label={
+                    includeRentInWhatsApp ? "WA: Rent + Util" : "WA: Utility Only"
+                  }
+                  ariaLabel="Include monthly rent in WhatsApp consolidated summary"
+                />
+                <InfoHint text="Keep Off to share only electricity & maintenance due on WhatsApp (matches PDF rule). Turn On to include pending rent." />
+              </div>
 
               <div className="inline-flex items-center gap-2 rounded-lg border border-border/70 bg-background px-2.5 py-1 text-xs">
                 <PillSwitch
@@ -763,11 +851,16 @@ export function TenantPaymentSummaryView({
                           {maskINR(item.totalDue)}
                         </strong>
                       </span>
-                      {item.totalDue > 0 && (() => {
+                      {(includeRentInWhatsApp
+                        ? item.totalDue > 0
+                        : item.electricity.dueAmount +
+                            item.maintenance.dueAmount >
+                          0) && (() => {
                         const pendingMessage =
                           buildTenantConsolidatedPendingMessage(
                             item,
-                            activeRangeMeta.label
+                            activeRangeMeta.label,
+                            { includeRent: includeRentInWhatsApp }
                           );
                         const hasWaRecipient =
                           resolveSpaceWhatsAppContacts({
@@ -941,6 +1034,23 @@ export function TenantPaymentSummaryView({
                                       );
                                     })}
                                   </div>
+                                  {onRecordUtilityPartialPaid &&
+                                    !isCarriedForward &&
+                                    !utilDone &&
+                                    inv.totalDue > 0 && (
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="xs"
+                                        className="w-full h-7 text-[11px] border-dashed"
+                                        onClick={() => openPartialPayDialog(inv)}
+                                      >
+                                        <Wallet className="mr-1.5 h-3 w-3 text-primary" />
+                                        {partialPaid > 0
+                                          ? `Partial Paid: ${maskINR(partialPaid)} • Edit`
+                                          : "Record Partial Utility Payment"}
+                                      </Button>
+                                    )}
                                 </div>
                               );
                             })}
@@ -970,11 +1080,16 @@ export function TenantPaymentSummaryView({
                 <TableBody>
                   {visibleSummaries.map((item) => {
                     const isOpen = expandedKey === item.key;
+                    const waDueTotal = includeRentInWhatsApp
+                      ? item.totalDue
+                      : item.electricity.dueAmount +
+                        item.maintenance.dueAmount;
                     const pendingMessage =
-                      item.totalDue > 0
+                      waDueTotal > 0
                         ? buildTenantConsolidatedPendingMessage(
                             item,
-                            activeRangeMeta.label
+                            activeRangeMeta.label,
+                            { includeRent: includeRentInWhatsApp }
                           )
                         : null;
                     return (
@@ -991,6 +1106,11 @@ export function TenantPaymentSummaryView({
                         }
                         onTogglePayment={handleToggleCell}
                         onCopyReminder={() => void handleCopyReminder(item)}
+                        onOpenPartialPay={
+                          onRecordUtilityPartialPaid
+                            ? openPartialPayDialog
+                            : undefined
+                        }
                       />
                     );
                   })}
@@ -1000,6 +1120,137 @@ export function TenantPaymentSummaryView({
           </>
         )}
       </Card>
+
+      <Dialog
+        open={Boolean(partialPayTarget)}
+        onOpenChange={(open) => {
+          if (!open && !savingPartial) setPartialPayTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
+          <DialogHeader className="shrink-0">
+            <DialogTitle>Record Partial Utility Payment</DialogTitle>
+            <DialogDescription>
+              {partialPayTarget
+                ? `#${partialPayTarget.shop} • ${partialPayTarget.businessName} (${formatMonthLabel(partialPayTarget.billingMonth)})`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {partialPayTarget && (
+            <div className="min-h-0 flex-1 overflow-y-auto space-y-4 py-1 pr-1">
+              <div className="rounded-xl border border-border/70 bg-muted/25 p-3 space-y-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    Net Utility &amp; Maintenance Due:
+                  </span>
+                  <span className="font-mono font-semibold">
+                    {formatINR(partialPayTarget.totalDue)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Payment Mode:</span>
+                  <Badge variant="outline" className="text-[10px]">
+                    {paymentMode}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="summary-partial-utility-amt">
+                  Utility Received So Far (₹)
+                </Label>
+                <Input
+                  id="summary-partial-utility-amt"
+                  type="number"
+                  min={0}
+                  max={partialPayTarget.totalDue}
+                  step="1"
+                  className="font-mono"
+                  value={partialAmountInput}
+                  onChange={(e) => setPartialAmountInput(e.target.value)}
+                />
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => setPartialAmountInput("0")}
+                  >
+                    Reset (₹0)
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() =>
+                      setPartialAmountInput(
+                        String(Math.round(partialPayTarget.totalDue / 2))
+                      )
+                    }
+                  >
+                    50% ({formatINR(Math.round(partialPayTarget.totalDue / 2))})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() =>
+                      setPartialAmountInput(String(partialPayTarget.totalDue))
+                    }
+                  >
+                    Full ({formatINR(partialPayTarget.totalDue)})
+                  </Button>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-border/70 bg-background p-2.5 text-xs space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    Remaining Utility Balance:
+                  </span>
+                  <span className="font-mono font-semibold text-amber-600 dark:text-amber-400">
+                    {formatINR(
+                      Math.max(
+                        0,
+                        partialPayTarget.totalDue -
+                          Math.max(
+                            0,
+                            Math.round(Number(partialAmountInput) || 0)
+                          )
+                      )
+                    )}
+                  </span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Entering the full amount marks Electricity &amp; Maintenance
+                  Paid ({paymentMode}). Partial balance automatically carries
+                  forward next month when billed.
+                </p>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={savingPartial}
+              onClick={() => setPartialPayTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={savingPartial}
+              onClick={() => void confirmPartialPayment()}
+            >
+              {savingPartial && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
+              Save Payment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1014,6 +1265,7 @@ function FragmentRows({
   onToggleExpand,
   onTogglePayment,
   onCopyReminder,
+  onOpenPartialPay,
 }: {
   item: TenantPaymentSummary;
   isOpen: boolean;
@@ -1028,6 +1280,7 @@ function FragmentRows({
     value: boolean
   ) => Promise<void>;
   onCopyReminder: () => void;
+  onOpenPartialPay?: (invoice: Invoice) => void;
 }) {
   return (
     <>
@@ -1116,7 +1369,7 @@ function FragmentRows({
           className="text-right"
           onClick={(e) => e.stopPropagation()}
         >
-          {item.totalDue > 0 && pendingMessage ? (
+          {pendingMessage ? (
             <div className="inline-flex items-center gap-1">
               <WhatsAppActionButton
                 phone={item.phone}
@@ -1167,6 +1420,9 @@ function FragmentRows({
                     <TableHead className="text-center">Electricity</TableHead>
                     <TableHead className="text-center">Maintenance</TableHead>
                     <TableHead className="text-right">Month Status</TableHead>
+                    {onOpenPartialPay && (
+                      <TableHead className="text-right">Partial</TableHead>
+                    )}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1284,6 +1540,30 @@ function FragmentRows({
                         <TableCell className="text-right">
                           <StatusDotBadge status={monthStatus} />
                         </TableCell>
+                        {onOpenPartialPay && (
+                          <TableCell className="text-right">
+                            {!isCarriedForward &&
+                            !utilDone &&
+                            inv.totalDue > 0 ? (
+                              <HoverTip text="Record or update partial utility payment">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  className="h-7 text-[11px]"
+                                  onClick={() => onOpenPartialPay(inv)}
+                                >
+                                  <Wallet className="mr-1 h-3 w-3 text-primary" />
+                                  {partialPaid > 0 ? "Edit" : "Partial"}
+                                </Button>
+                              </HoverTip>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground">
+                                —
+                              </span>
+                            )}
+                          </TableCell>
+                        )}
                       </TableRow>
                     );
                   })}

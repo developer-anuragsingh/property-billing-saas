@@ -13,6 +13,8 @@ import {
   LayoutGrid,
   Loader2,
   Lock,
+  Pencil,
+  Plus,
   Search,
   Table2,
   Trash2,
@@ -83,16 +85,29 @@ import {
 } from "@/lib/export-utils";
 import {
   PAYMENT_MODES,
+  type CarryForwardEntry,
+  type DeductionPreset,
   type Invoice,
+  type InvoiceDeductionItem,
   type PaymentMode,
   type Space,
 } from "@/types/billing";
+
+export interface SingleInvoiceCorrectionPatch {
+  prevReading: number;
+  currReading: number;
+  prevReadingOverridden: boolean;
+  maintenance: number;
+  carryForwardBreakdown: CarryForwardEntry[];
+  deductions: InvoiceDeductionItem[];
+}
 
 interface MonthlyAccordionLedgerProps {
   propertyName: string;
   upiId?: string;
   upiPayeeName?: string;
   spaces?: Space[];
+  propertyPresets?: DeductionPreset[];
   groupedMonths: Array<{ billingMonth: string; invoices: Invoice[] }>;
   onTogglePayment: (
     invoiceId: string,
@@ -106,6 +121,10 @@ interface MonthlyAccordionLedgerProps {
     utilityTargetTotal: number,
     paymentMode?: PaymentMode
   ) => Promise<void>;
+  onCorrectInvoice?: (
+    invoice: Invoice,
+    patch: SingleInvoiceCorrectionPatch
+  ) => Promise<void>;
   onVoidLatestMonth: (billingMonth: string, invoices: Invoice[]) => Promise<void>;
 }
 
@@ -117,9 +136,11 @@ export function MonthlyAccordionLedger({
   upiId,
   upiPayeeName,
   spaces = [],
+  propertyPresets = [],
   groupedMonths,
   onTogglePayment,
   onRecordUtilityPartialPaid,
+  onCorrectInvoice,
   onVoidLatestMonth,
 }: MonthlyAccordionLedgerProps) {
   const { toast } = useToast();
@@ -138,6 +159,22 @@ export function MonthlyAccordionLedger({
   const [partialPayTarget, setPartialPayTarget] = useState<Invoice | null>(null);
   const [partialAmountInput, setPartialAmountInput] = useState("");
   const [savingPartial, setSavingPartial] = useState(false);
+  const [editTarget, setEditTarget] = useState<Invoice | null>(null);
+  const [editPrevReading, setEditPrevReading] = useState("0");
+  const [editCurrReading, setEditCurrReading] = useState("0");
+  const [editMaintenance, setEditMaintenance] = useState("0");
+  const [editAutoCfEntries, setEditAutoCfEntries] = useState<
+    CarryForwardEntry[]
+  >([]);
+  const [editManualCfAmount, setEditManualCfAmount] = useState("0");
+  const [editManualCfNote, setEditManualCfNote] = useState("");
+  const [editDeductions, setEditDeductions] = useState<InvoiceDeductionItem[]>(
+    []
+  );
+  const [newDedLabel, setNewDedLabel] = useState("");
+  const [newDedAmount, setNewDedAmount] = useState("");
+  const [dedSeq, setDedSeq] = useState(1);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const spaceById = useMemo(
     () => new Map(spaces.map((s) => [s.id, s])),
@@ -235,6 +272,116 @@ export function MonthlyAccordionLedger({
       toast(err instanceof Error ? err.message : "Failed to void month.", "error");
     } finally {
       setVoiding(false);
+    }
+  }
+
+  function openEditDialog(inv: Invoice) {
+    const breakdown = inv.carryForwardBreakdown ?? [];
+    const manualEntry = breakdown.find((c) => c.sourceInvoiceId === "manual");
+    const autoEntries = breakdown.filter((c) => c.sourceInvoiceId !== "manual");
+    const legacyCfFallback =
+      breakdown.length === 0 && (inv.carryForwardAmount ?? 0) !== 0
+        ? String(inv.carryForwardAmount ?? 0)
+        : "0";
+
+    setEditTarget(inv);
+    setEditPrevReading(String(inv.prevReading));
+    setEditCurrReading(String(inv.currReading));
+    setEditMaintenance(String(inv.maintenance));
+    setEditAutoCfEntries(autoEntries);
+    setEditManualCfAmount(
+      manualEntry ? String(manualEntry.amount) : legacyCfFallback
+    );
+    setEditManualCfNote(manualEntry?.description ?? "");
+    setEditDeductions(inv.deductions ?? []);
+    setNewDedLabel("");
+    setNewDedAmount("");
+  }
+
+  function addCorrectionDeduction(
+    label: string,
+    amountRaw: number,
+    kind: "recurring" | "one-time"
+  ) {
+    const trimmed = label.trim();
+    const rounded = Math.round(amountRaw);
+    if (!trimmed || !Number.isFinite(rounded) || rounded <= 0) {
+      toast("Enter a deduction label and amount above ₹0.", "error");
+      return;
+    }
+    const nextId = `corr-ded-${dedSeq}`;
+    setDedSeq((s) => s + 1);
+    setEditDeductions((prev) => [
+      ...prev,
+      { id: nextId, label: trimmed, amount: rounded, kind },
+    ]);
+    if (kind === "one-time") {
+      setNewDedLabel("");
+      setNewDedAmount("");
+    }
+  }
+
+  async function confirmInvoiceCorrection() {
+    if (!editTarget || !onCorrectInvoice) return;
+    const prevNum = Number(editPrevReading);
+    const currNum = Number(editCurrReading);
+    const maintNum = Number(editMaintenance);
+    const manualCfNum = Math.round(Number(editManualCfAmount) || 0);
+
+    if (!Number.isFinite(prevNum) || prevNum < 0) {
+      toast("Previous meter reading must be 0 or higher.", "error");
+      return;
+    }
+    if (!Number.isFinite(currNum) || currNum < prevNum) {
+      toast(
+        "Current meter reading cannot be less than Previous reading.",
+        "error"
+      );
+      return;
+    }
+    if (!Number.isFinite(maintNum) || maintNum < 0) {
+      toast("Maintenance amount cannot be negative.", "error");
+      return;
+    }
+
+    const nextBreakdown: CarryForwardEntry[] = [...editAutoCfEntries];
+    if (manualCfNum !== 0) {
+      nextBreakdown.push({
+        sourceInvoiceId: "manual",
+        billingMonth: "manual",
+        amount: manualCfNum,
+        description:
+          editManualCfNote.trim() ||
+          (manualCfNum < 0
+            ? "Manual utility advance/credit"
+            : "Manual previous balance adjustment"),
+      });
+    }
+
+    setSavingEdit(true);
+    try {
+      await onCorrectInvoice(editTarget, {
+        prevReading: prevNum,
+        currReading: currNum,
+        prevReadingOverridden:
+          prevNum !== editTarget.prevReading
+            ? true
+            : Boolean(editTarget.prevReadingOverridden),
+        maintenance: Math.round(maintNum),
+        carryForwardBreakdown: nextBreakdown,
+        deductions: editDeductions,
+      });
+      toast(
+        `Updated #${editTarget.shop} (${formatMonthLabel(editTarget.billingMonth)}) utility bill while preserving existing payment statuses.`
+      );
+      setEditTarget(null);
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : "Failed to save bill correction.",
+        "error"
+      );
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -747,6 +894,17 @@ export function MonthlyAccordionLedger({
                               </TableCell>
                               <TableCell className="text-right">
                                 <div className="inline-flex items-center gap-1">
+                                  {onCorrectInvoice && isLatest && !isCarriedForward && (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      title="Edit / correct utility readings, carry forward, or deductions"
+                                      onClick={() => openEditDialog(inv)}
+                                    >
+                                      <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
+                                    </Button>
+                                  )}
                                   {onRecordUtilityPartialPaid &&
                                     !isCarriedForward &&
                                     !utilityDone &&
@@ -1123,6 +1281,19 @@ export function MonthlyAccordionLedger({
                             </div>
 
                             <div className="flex items-center gap-1.5 pt-2.5 border-t border-border/60">
+                              {onCorrectInvoice && isLatest && !isCarriedForward && (
+                                <HoverTip text="Correct readings, maintenance, carry forward, or deductions without voiding the month">
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    aria-label={`Correct bill for #${inv.shop}`}
+                                    onClick={() => openEditDialog(inv)}
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </Button>
+                                </HoverTip>
+                              )}
                               <WhatsAppActionButton
                                 phone={space?.phone}
                                 contacts={space?.whatsappContacts}
@@ -1339,6 +1510,339 @@ export function MonthlyAccordionLedger({
             >
               {voiding && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Confirm Void Month
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(editTarget)}
+        onOpenChange={(open) => {
+          if (!open && !savingEdit) setEditTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
+          <DialogHeader className="shrink-0">
+            <DialogTitle>Correct Utility Invoice</DialogTitle>
+            <DialogDescription>
+              {editTarget
+                ? `#${editTarget.shop} • ${editTarget.businessName} (${formatMonthLabel(editTarget.billingMonth)}) — existing Paid timestamps stay intact.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {editTarget &&
+            (() => {
+              const prevNum = Math.max(0, Number(editPrevReading) || 0);
+              const currRaw = Number(editCurrReading);
+              const currValid = Number.isFinite(currRaw) && currRaw >= prevNum;
+              const units = currValid ? currRaw - prevNum : 0;
+              const unitCost = Math.round(units * editTarget.perUnitRate);
+              const maintNum = Math.max(
+                0,
+                Math.round(Number(editMaintenance) || 0)
+              );
+              const baseUtil = Math.round(
+                unitCost + editTarget.fixedCost + maintNum
+              );
+              const autoCf = editAutoCfEntries.reduce(
+                (s, c) => s + c.amount,
+                0
+              );
+              const manualCf = Number.isFinite(Number(editManualCfAmount))
+                ? Math.round(Number(editManualCfAmount))
+                : 0;
+              const dedTotal = editDeductions.reduce(
+                (s, d) => s + Math.max(0, Math.round(d.amount)),
+                0
+              );
+              const netBefore = baseUtil + autoCf + manualCf - dedTotal;
+              const nextTotalDue = Math.max(0, netBefore);
+              const nextExcessCredit = netBefore < 0 ? Math.abs(netBefore) : 0;
+
+              return (
+                <div className="min-h-0 flex-1 overflow-y-auto space-y-4 py-1 pr-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="corr-prev-reading">
+                        Prev Reading (kWh)
+                      </Label>
+                      <Input
+                        id="corr-prev-reading"
+                        type="number"
+                        min={0}
+                        step="1"
+                        className="font-mono"
+                        value={editPrevReading}
+                        onChange={(e) => setEditPrevReading(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="corr-curr-reading">
+                        Curr Reading (kWh)
+                      </Label>
+                      <Input
+                        id="corr-curr-reading"
+                        type="number"
+                        min={prevNum}
+                        step="1"
+                        className="font-mono"
+                        value={editCurrReading}
+                        onChange={(e) => setEditCurrReading(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="corr-maint">Maintenance (₹)</Label>
+                      <Input
+                        id="corr-maint"
+                        type="number"
+                        min={0}
+                        step="1"
+                        className="font-mono"
+                        value={editMaintenance}
+                        onChange={(e) => setEditMaintenance(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  {!currValid && (
+                    <p className="text-xs text-destructive">
+                      Current reading must be at least equal to previous reading.
+                    </p>
+                  )}
+
+                  {editAutoCfEntries.length > 0 && (
+                    <div className="rounded-xl border border-border/70 bg-muted/20 p-3 space-y-2 text-xs">
+                      <div className="font-semibold text-muted-foreground">
+                        Auto-Linked Prior Carry Forwards
+                      </div>
+                      <div className="space-y-1.5">
+                        {editAutoCfEntries.map((entry) => (
+                          <div
+                            key={entry.sourceInvoiceId}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background px-2.5 py-1.5"
+                          >
+                            <div className="min-w-0 truncate">
+                              <span className="font-medium">
+                                {formatMonthLabel(entry.billingMonth)}
+                              </span>
+                              {entry.description && (
+                                <span className="text-muted-foreground ml-1.5">
+                                  ({entry.description})
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span
+                                className={`font-mono font-semibold ${entry.amount < 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}
+                              >
+                                {entry.amount < 0 ? "-" : "+"}
+                                {formatINR(Math.abs(entry.amount))}
+                              </span>
+                              <button
+                                type="button"
+                                className="text-muted-foreground hover:text-destructive cursor-pointer"
+                                title="Detach carry forward from this invoice"
+                                onClick={() =>
+                                  setEditAutoCfEntries((prev) =>
+                                    prev.filter(
+                                      (item) =>
+                                        item.sourceInvoiceId !==
+                                        entry.sourceInvoiceId
+                                    )
+                                  )
+                                }
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="rounded-xl border border-border/70 bg-muted/20 p-3 space-y-2">
+                    <div className="text-xs font-semibold text-muted-foreground">
+                      Manual Carry Forward / Credit Adjustment (₹)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <Input
+                        aria-label="Manual carry forward amount"
+                        type="number"
+                        step="1"
+                        className="font-mono h-8 text-xs bg-background"
+                        placeholder="e.g. 500 or -300"
+                        value={editManualCfAmount}
+                        onChange={(e) => setEditManualCfAmount(e.target.value)}
+                      />
+                      <Input
+                        aria-label="Manual carry forward note"
+                        className="h-8 text-xs bg-background"
+                        placeholder="Note (e.g. Opening balance)"
+                        value={editManualCfNote}
+                        onChange={(e) => setEditManualCfNote(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-border/70 bg-muted/20 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-muted-foreground">
+                        Utility Deductions
+                      </span>
+                      <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                        -{formatINR(dedTotal)}
+                      </span>
+                    </div>
+
+                    {propertyPresets.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {propertyPresets.map((preset) => (
+                          <Button
+                            key={preset.id}
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            onClick={() =>
+                              addCorrectionDeduction(
+                                preset.label,
+                                preset.amount,
+                                "one-time"
+                              )
+                            }
+                          >
+                            <Plus className="mr-1 h-3 w-3" />
+                            {preset.label} ({formatINR(preset.amount)})
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+
+                    {editDeductions.length > 0 && (
+                      <div className="space-y-1.5">
+                        {editDeductions.map((d) => (
+                          <div
+                            key={d.id}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background px-2.5 py-1.5 text-xs"
+                          >
+                            <div className="min-w-0 truncate">
+                              <span className="font-medium">{d.label}</span>
+                              <span className="ml-1.5 text-[10px] text-muted-foreground">
+                                ({d.kind === "recurring" ? "Recurring" : "One-Time"})
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                                -{formatINR(d.amount)}
+                              </span>
+                              <button
+                                type="button"
+                                className="text-muted-foreground hover:text-destructive cursor-pointer"
+                                title="Remove deduction"
+                                onClick={() =>
+                                  setEditDeductions((prev) =>
+                                    prev.filter((item) => item.id !== d.id)
+                                  )
+                                }
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-12 gap-2">
+                      <Input
+                        className="col-span-7 h-8 text-xs bg-background"
+                        placeholder="Reason (e.g. Cash cleaning)"
+                        value={newDedLabel}
+                        onChange={(e) => setNewDedLabel(e.target.value)}
+                      />
+                      <Input
+                        type="number"
+                        min={1}
+                        step="1"
+                        className="col-span-3 h-8 font-mono text-xs bg-background"
+                        placeholder="₹"
+                        value={newDedAmount}
+                        onChange={(e) => setNewDedAmount(e.target.value)}
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="col-span-2 h-8 text-xs"
+                        onClick={() =>
+                          addCorrectionDeduction(
+                            newDedLabel,
+                            Number(newDedAmount),
+                            "one-time"
+                          )
+                        }
+                      >
+                        Add
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-primary/25 bg-primary/5 p-3 space-y-1 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">
+                        Units ({units} kWh × {formatINR(editTarget.perUnitRate, 2)}):
+                      </span>
+                      <span className="font-mono">{formatINR(unitCost)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">
+                        Fixed Share + Maint:
+                      </span>
+                      <span className="font-mono">
+                        {formatINR(editTarget.fixedCost + maintNum)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">
+                        Net Carry Forward − Deductions:
+                      </span>
+                      <span className="font-mono">
+                        {autoCf + manualCf - dedTotal >= 0 ? "+" : "-"}
+                        {formatINR(Math.abs(autoCf + manualCf - dedTotal))}
+                      </span>
+                    </div>
+                    <div className="flex justify-between border-t border-primary/20 pt-1.5 text-sm font-bold">
+                      <span>Updated Utility Due:</span>
+                      <span className="font-mono text-primary">
+                        {formatINR(nextTotalDue)}
+                      </span>
+                    </div>
+                    {nextExcessCredit > 0 && (
+                      <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                        Excess credit of {formatINR(nextExcessCredit)} will carry
+                        forward next month.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+          <DialogFooter className="shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={savingEdit}
+              onClick={() => setEditTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={savingEdit}
+              onClick={() => void confirmInvoiceCorrection()}
+            >
+              {savingEdit && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save Correction
             </Button>
           </DialogFooter>
         </DialogContent>

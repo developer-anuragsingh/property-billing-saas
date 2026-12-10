@@ -83,6 +83,7 @@ import {
   subscribeSpaces,
   toggleInvoicePayment,
   updateProperty,
+  updateSingleInvoiceCorrection,
   updateSpace,
   voidLatestMonthBatch,
 } from "@/lib/firestore-service";
@@ -91,7 +92,9 @@ import type { V20BackupFile } from "@/lib/v20-migration";
 import type {
   AccessRequest,
   AccessStatus,
+  CarryForwardEntry,
   Invoice,
+  InvoiceDeductionItem,
   MonthlyBillingCalculation,
   PaymentMode,
   Property,
@@ -465,6 +468,25 @@ function DashboardWorkspace() {
       utilityTargetTotal,
       paymentMode
     );
+  }
+
+  async function handleCorrectInvoice(
+    invoice: Invoice,
+    patch: {
+      prevReading: number;
+      currReading: number;
+      prevReadingOverridden: boolean;
+      maintenance: number;
+      carryForwardBreakdown: CarryForwardEntry[];
+      deductions: InvoiceDeductionItem[];
+    }
+  ) {
+    setDbError(null);
+    const isLatestMonthInvoice =
+      groupedMonths[0]?.billingMonth === invoice.billingMonth;
+    await updateSingleInvoiceCorrection(invoice, patch, {
+      syncSpaceLastReading: isLatestMonthInvoice,
+    });
   }
 
   async function handleVoidLatestMonth(
@@ -1153,6 +1175,7 @@ function DashboardWorkspace() {
                     propertyScope={summaryScope}
                     onPropertyScopeChange={setSummaryScope}
                     onTogglePayment={handleTogglePayment}
+                    onRecordUtilityPartialPaid={handleRecordUtilityPartialPaid}
                   />
                 </m.div>
               ) : (
@@ -1184,9 +1207,11 @@ function DashboardWorkspace() {
                     upiId={activeProperty.upiId}
                     upiPayeeName={activeProperty.upiPayeeName}
                     spaces={visibleSpaces}
+                    propertyPresets={activeProperty.deductionPresets}
                     groupedMonths={groupedMonths}
                     onTogglePayment={handleTogglePayment}
                     onRecordUtilityPartialPaid={handleRecordUtilityPartialPaid}
+                    onCorrectInvoice={handleCorrectInvoice}
                     onVoidLatestMonth={handleVoidLatestMonth}
                   />
                 </m.div>

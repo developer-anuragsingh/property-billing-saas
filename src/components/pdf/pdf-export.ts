@@ -38,10 +38,12 @@ function buildInvoiceHtml(
   const deductionItems = data.deductions ?? [];
   const deductionTotal = data.deductionTotal ?? 0;
   const partialPaid = Math.max(0, data.utilityPartialPaid ?? 0);
-  const remainingPayable = Math.max(
-    0,
-    Math.round((data.totalDue - partialPaid) * 100) / 100
-  );
+  const isPaidReceipt = Boolean(data.isUtilityPaid);
+  const remainingPayable = isPaidReceipt
+    ? 0
+    : (data.utilityRemainingDue ??
+      Math.max(0, Math.round((data.totalDue - partialPaid) * 100) / 100));
+  const receiptNotes = data.utilityReceiptNotes ?? [];
   const excessCredit = Math.max(0, data.excessCreditGenerated ?? 0);
   const hasAdjustments =
     carryForwardEntries.length > 0 ||
@@ -126,12 +128,17 @@ function buildInvoiceHtml(
       <div>
         <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:20px;margin-bottom:28px;">
           <div>
-            <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;font-weight:600;">Utility &amp; Maintenance Invoice</div>
+            <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:${isPaidReceipt ? "#047857" : "#64748b"};font-weight:600;">${isPaidReceipt ? "Utility &amp; Maintenance Receipt" : "Utility &amp; Maintenance Invoice"}</div>
             <div style="font-size:26px;font-weight:700;color:#0f172a;margin-top:4px;">${escapeHtml(data.propertyName)}</div>
           </div>
           <div style="text-align:right;">
+            ${
+              isPaidReceipt
+                ? `<div style="display:inline-block;margin-bottom:6px;padding:3px 10px;border-radius:999px;background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;font-size:11px;font-weight:700;letter-spacing:0.06em;">PAID RECEIPT</div>`
+                : ""
+            }
             <div style="font-size:14px;font-weight:600;color:#0f172a;">Billing Month: ${escapeHtml(monthLabel)}</div>
-            <div style="font-size:12px;color:#475569;margin-top:4px;">Invoice Ref: ${escapeHtml(data.id.slice(0, 24))}</div>
+            <div style="font-size:12px;color:#475569;margin-top:4px;">${isPaidReceipt ? "Receipt Ref" : "Invoice Ref"}: ${escapeHtml(data.id.slice(0, 24))}</div>
             <div style="font-size:12px;color:#475569;margin-top:2px;">Issued: ${escapeHtml(generatedDate)}</div>
           </div>
         </div>
@@ -214,7 +221,7 @@ function buildInvoiceHtml(
               ${carryForwardRowsHtml}
               ${deductionRowsHtml}
               ${
-                partialPaid > 0
+                partialPaid > 0 && !isPaidReceipt
                   ? `
               <tr style="background:#f1f5f9;">
                 <td style="padding:12px;font-size:14px;font-weight:700;color:#0f172a;border-bottom:1px solid #cbd5e1;">Net Utility &amp; Maintenance Due</td>
@@ -231,7 +238,17 @@ function buildInvoiceHtml(
                 <td style="padding:14px 12px;font-size:16px;font-weight:700;">Remaining Utility Payable</td>
                 <td style="padding:14px 12px;font-size:18px;font-weight:700;text-align:right;">${escapeHtml(formatINR(remainingPayable))}</td>
               </tr>`
-                  : `
+                  : isPaidReceipt
+                    ? `
+              <tr style="background:#f1f5f9;">
+                <td style="padding:12px;font-size:14px;font-weight:700;color:#0f172a;border-bottom:1px solid #cbd5e1;">${hasAdjustments ? "Net Utility &amp; Maintenance Billed" : "Total Utility &amp; Maintenance Billed"}</td>
+                <td style="padding:12px;font-size:15px;font-weight:700;text-align:right;color:#0f172a;border-bottom:1px solid #cbd5e1;">${escapeHtml(formatINR(data.totalDue))}</td>
+              </tr>
+              <tr style="background:#065f46;color:#ffffff;">
+                <td style="padding:14px 12px;font-size:16px;font-weight:700;">Remaining Utility Payable (PAID IN FULL)</td>
+                <td style="padding:14px 12px;font-size:18px;font-weight:700;text-align:right;">${escapeHtml(formatINR(0))}</td>
+              </tr>`
+                    : `
               <tr style="background:#0f172a;color:#ffffff;">
                 <td style="padding:14px 12px;font-size:16px;font-weight:700;">${hasAdjustments ? "Net Utility &amp; Maintenance Due" : "Total Utility &amp; Maintenance Due"}</td>
                 <td style="padding:14px 12px;font-size:18px;font-weight:700;text-align:right;">${escapeHtml(formatINR(data.totalDue))}</td>
@@ -241,6 +258,19 @@ function buildInvoiceHtml(
           </table>
         </div>
         ${
+          isPaidReceipt
+            ? `
+        <div style="margin-top:16px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:12px 16px;font-size:12px;color:#065f46;">
+          <div style="font-weight:700;margin-bottom:${receiptNotes.length > 0 ? "4px" : "0"};">Payment Received in Full &bull; No UPI Payment Required</div>
+          ${
+            receiptNotes.length > 0
+              ? `<div style="color:#047857;">${receiptNotes.map((n) => escapeHtml(n)).join(" &nbsp;|&nbsp; ")}</div>`
+              : `<div style="color:#047857;">Electricity and maintenance charges for ${escapeHtml(monthLabel)} are settled.</div>`
+          }
+        </div>`
+            : ""
+        }
+        ${
           excessCredit > 0
             ? `
         <div style="margin-top:14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:10px 14px;font-size:12px;color:#065f46;">
@@ -249,7 +279,7 @@ function buildInvoiceHtml(
             : ""
         }
         ${
-          qrDataUrl && data.upiId && remainingPayable > 0
+          !isPaidReceipt && qrDataUrl && data.upiId && remainingPayable > 0
             ? `
         <div style="margin-top:20px;display:flex;align-items:center;justify-content:space-between;gap:16px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:16px 20px;">
           <div>
@@ -268,7 +298,7 @@ function buildInvoiceHtml(
       </div>
 
       <div style="border-top:1px solid #e2e8f0;padding-top:16px;font-size:12px;color:#64748b;display:flex;justify-content:space-between;">
-        <span>Note: This invoice covers electricity &amp; maintenance charges only.</span>
+        <span>Note: This ${isPaidReceipt ? "receipt" : "invoice"} covers electricity &amp; maintenance charges only.</span>
         <span>Generated by PropBill SaaS</span>
       </div>
     </div>
@@ -299,10 +329,14 @@ async function renderPdfPages(invoices: PdfInvoiceData[]): Promise<jsPDF> {
         pdf.addPage();
       }
       const inv = invoices[i];
-      const remainingPayable = Math.max(
-        0,
-        Math.round((inv.totalDue - (inv.utilityPartialPaid ?? 0)) * 100) / 100
-      );
+      const remainingPayable = inv.isUtilityPaid
+        ? 0
+        : (inv.utilityRemainingDue ??
+          Math.max(
+            0,
+            Math.round((inv.totalDue - (inv.utilityPartialPaid ?? 0)) * 100) /
+              100
+          ));
       const upiUri =
         remainingPayable > 0
           ? buildUpiPaymentUri({

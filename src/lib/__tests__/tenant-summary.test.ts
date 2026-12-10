@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildTenantConsolidatedPendingMessage,
   buildTenantPaymentSummaries,
   buildTenantSummaryCsv,
   calculateSummaryTotals,
@@ -212,5 +213,46 @@ describe("tenant payment summary engine", () => {
     expect(summaries[0].whatsappContacts).toEqual([
       { name: "Sanjeev", phone: "+91 98765 43210" },
     ]);
+  });
+
+  it("defaults consolidated WhatsApp summary to Utility-Only and reveals rent only when includeRent is enabled", () => {
+    const ref = new Date(2026, 11, 5);
+    const summaries = buildTenantPaymentSummaries({
+      invoices: [
+        makeInvoice({
+          id: "inv-rent-util-due",
+          rentAmount: 24000,
+          rentPaid: false,
+          electricityPaid: false,
+          maintenancePaid: false,
+          totalDue: 5000,
+          maintenance: 500,
+        }),
+      ],
+      propertyNamesById: new Map([["prop-1", "Sunrise Plaza"]]),
+      range: "3m",
+      refDate: ref,
+    });
+
+    expect(summaries).toHaveLength(1);
+    const summary = summaries[0];
+
+    const utilityOnlyMsg = buildTenantConsolidatedPendingMessage(
+      summary,
+      "Last 3 Months"
+    );
+    expect(utilityOnlyMsg).toContain("Utility Summary (Last 3 Months)");
+    expect(utilityOnlyMsg).toContain("*Total Utility Pending: ₹5,000*");
+    expect(utilityOnlyMsg).not.toContain("Monthly Rent Due");
+    expect(utilityOnlyMsg).not.toContain("24,000");
+
+    const withRentMsg = buildTenantConsolidatedPendingMessage(
+      summary,
+      "Last 3 Months",
+      { includeRent: true }
+    );
+    expect(withRentMsg).toContain("Payment Summary (Last 3 Months)");
+    expect(withRentMsg).toContain("Monthly Rent Due (1 mo): ₹24,000");
+    expect(withRentMsg).toContain("*Total Pending (Rent + Utility): ₹29,000*");
   });
 });

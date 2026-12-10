@@ -363,13 +363,21 @@ export function calculateSummaryTotals(
 
 export function buildTenantConsolidatedPendingMessage(
   summary: TenantPaymentSummary,
-  rangeLabel: string
+  rangeLabel: string,
+  options?: { includeRent?: boolean }
 ): string {
-  const pendingMonths = summary.invoices.filter(
-    (inv) => !inv.rentPaid || getInvoiceRemainingUtilityDue(inv) > 0
+  const includeRent = options?.includeRent ?? false;
+  const pendingMonths = summary.invoices.filter((inv) =>
+    includeRent
+      ? !inv.rentPaid || getInvoiceRemainingUtilityDue(inv) > 0
+      : getInvoiceRemainingUtilityDue(inv) > 0
   );
+  const utilityDueTotal =
+    summary.electricity.dueAmount + summary.maintenance.dueAmount;
+  const totalHeadingAmount = includeRent ? summary.totalDue : utilityDueTotal;
+
   const lines = [
-    `*${summary.propertyName} — Payment Summary (${rangeLabel})*`,
+    `*${summary.propertyName} — ${includeRent ? "Payment" : "Utility"} Summary (${rangeLabel})*`,
     `Space #${summary.shop} (${summary.type}) • ${summary.businessName} (${summary.tenantName})`,
   ];
 
@@ -383,7 +391,7 @@ export function buildTenantConsolidatedPendingMessage(
       `• Maintenance Due (${summary.maintenance.dueCount} mo): ${formatINR(summary.maintenance.dueAmount)}`
     );
   }
-  if (summary.rent.dueAmount > 0) {
+  if (includeRent && summary.rent.dueAmount > 0) {
     lines.push(
       `• Monthly Rent Due (${summary.rent.dueCount} mo): ${formatINR(summary.rent.dueAmount)}`
     );
@@ -399,7 +407,11 @@ export function buildTenantConsolidatedPendingMessage(
     );
   }
 
-  lines.push(`*Total Pending: ${formatINR(summary.totalDue)}*`);
+  lines.push(
+    includeRent
+      ? `*Total Pending (Rent + Utility): ${formatINR(totalHeadingAmount)}*`
+      : `*Total Utility Pending: ${formatINR(totalHeadingAmount)}*`
+  );
   return lines.join("\n");
 }
 

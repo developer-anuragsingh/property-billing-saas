@@ -18,8 +18,10 @@ import {
   type V20BackupFile,
 } from "@/lib/v20-migration";
 import type {
+  CarryForwardEntry,
   DeductionPreset,
   Invoice,
+  InvoiceDeductionItem,
   MonthlyBillingCalculation,
   PaymentMode,
   Property,
@@ -429,7 +431,13 @@ export async function toggleInvoicePayment(
     [field]: value,
     [auditKeys.paidAt]: value ? now : deleteField(),
     [auditKeys.mode]: value ? paymentMode : deleteField(),
-    ...(field !== "rentPaid" && value ? { utilityPartialPaid: deleteField() } : {}),
+    ...(field !== "rentPaid" && value
+      ? {
+          utilityPartialPaid: deleteField(),
+          utilityPartialPaidAt: deleteField(),
+          utilityPartialPaymentMode: deleteField(),
+        }
+      : {}),
     updatedAt: now,
   });
 }
@@ -453,6 +461,8 @@ export async function setInvoiceUtilityPartialPaid(
       maintenancePaidAt: now,
       maintenancePaymentMode: paymentMode,
       utilityPartialPaid: deleteField(),
+      utilityPartialPaidAt: deleteField(),
+      utilityPartialPaymentMode: deleteField(),
       updatedAt: now,
     });
     return;
@@ -466,10 +476,133 @@ export async function setInvoiceUtilityPartialPaid(
     maintenancePaidAt: deleteField(),
     maintenancePaymentMode: deleteField(),
     ...(clamped > 0
-      ? { utilityPartialPaid: clamped }
-      : { utilityPartialPaid: deleteField() }),
+      ? {
+          utilityPartialPaid: clamped,
+          utilityPartialPaidAt: now,
+          utilityPartialPaymentMode: paymentMode,
+        }
+      : {
+          utilityPartialPaid: deleteField(),
+          utilityPartialPaidAt: deleteField(),
+          utilityPartialPaymentMode: deleteField(),
+        }),
     updatedAt: now,
   });
+}
+
+export async function updateSingleInvoiceCorrection(
+  invoice: Invoice,
+  patch: {
+    prevReading: number;
+    currReading: number;
+    prevReadingOverridden: boolean;
+    maintenance: number;
+    carryForwardBreakdown: CarryForwardEntry[];
+    deductions: InvoiceDeductionItem[];
+  },
+  options?: { syncSpaceLastReading?: boolean }
+): Promise<void> {
+  const db = requireDb();
+  const batch = writeBatch(db);
+  const now = Date.now();
+
+  const prevReading = Math.max(0, Number(patch.prevReading) || 0);
+  const currReading = Math.max(prevReading, Number(patch.currReading) || 0);
+  const unitsConsumed = Math.max(0, currReading - prevReading);
+  const unitCost = Math.round(unitsConsumed * invoice.perUnitRate);
+  const maintenance = Math.max(0, Math.round(Number(patch.maintenance) || 0));
+  const baseUtilityTotal = Math.round(unitCost + invoice.fixedCost + maintenance);
+
+  const carryForwardBreakdown: CarryForwardEntry[] = patch.carryForwardBreakdown
+    .filter((c) => Number.isFinite(c.amount) && Math.round(c.amount) !== 0)
+    .map((c) => ({
+      ...c,
+      amount: Math.round(c.amount),
+    }));
+  const carryForwardAmount = carryForwardBreakdown.reduce(
+    (sum, c) => sum + c.amount,
+    0
+  );
+
+  const deductions: InvoiceDeductionItem[] = patch.deductions
+    .filter((d) => Number.isFinite(d.amount) && Math.round(d.amount) > 0)
+    .map((d) => ({
+      ...d,
+      label: d.label.trim().slice(0, 120) || "Deduction",
+      amount: Math.round(d.amount),
+    }));
+  const deductionTotal = deductions.reduce((sum, d) => sum + d.amount, 0);
+
+  const netBeforeClamp = baseUtilityTotal + carryForwardAmount - deductionTotal;
+  const totalDue = Math.max(0, netBeforeClamp);
+  const excessCreditGenerated = netBeforeClamp < 0 ? Math.abs(netBeforeClamp) : 0;
+
+  const existingPartial = Math.max(0, invoice.utilityPartialPaid ?? 0);
+  const partialPatch =
+    existingPartial > 0 && totalDue === 0
+      ? {
+          utilityPartialPaid: deleteField(),
+          utilityPartialPaidAt: deleteField(),
+          utilityPartialPaymentMode: deleteField(),
+        }
+      : existingPartial > totalDue
+        ? { utilityPartialPaid: totalDue }
+        : {};
+
+  batch.update(doc(db, "invoices", invoice.id), {
+    prevReading,
+    currReading,
+    prevReadingOverridden: patch.prevReadingOverridden,
+    unitsConsumed,
+    unitCost,
+    maintenance,
+    baseUtilityTotal,
+    carryForwardAmount,
+    carryForwardBreakdown,
+    deductions,
+    deductionTotal,
+    excessCreditGenerated,
+    totalDue,
+    ...partialPatch,
+    updatedAt: now,
+  });
+
+  if (options?.syncSpaceLastReading) {
+    batch.update(doc(db, "spaces", invoice.spaceId), {
+      lastReading: currReading,
+      updatedAt: now,
+    });
+  }
+
+  const prevSources = new Set(
+    (invoice.carryForwardBreakdown ?? [])
+      .map((c) => c.sourceInvoiceId)
+      .filter((id) => Boolean(id) && id !== "manual")
+  );
+  const nextSourceMap = new Map(
+    carryForwardBreakdown
+      .filter((c) => Boolean(c.sourceInvoiceId) && c.sourceInvoiceId !== "manual")
+      .map((c) => [c.sourceInvoiceId, c.amount])
+  );
+
+  for (const prevId of prevSources) {
+    if (!nextSourceMap.has(prevId)) {
+      batch.update(doc(db, "invoices", prevId), {
+        carriedForwardToMonth: deleteField(),
+        carriedForwardAmount: deleteField(),
+        updatedAt: now,
+      });
+    }
+  }
+  for (const [nextId, nextAmt] of nextSourceMap.entries()) {
+    batch.update(doc(db, "invoices", nextId), {
+      carriedForwardToMonth: invoice.billingMonth,
+      carriedForwardAmount: nextAmt,
+      updatedAt: now,
+    });
+  }
+
+  await batch.commit();
 }
 
 export async function voidLatestMonthBatch(

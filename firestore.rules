@@ -97,6 +97,8 @@ rules_version = '2';
 //   - deductionTotal: number (optional, 0..1000000000)
 //   - excessCreditGenerated: number (optional, 0..1000000000)
 //   - utilityPartialPaid: number (optional, 0..1000000000)
+//   - utilityPartialPaidAt: number (optional, epoch ms >= 0)
+//   - utilityPartialPaymentMode: string (optional, in ['UPI', 'Cash', 'Bank', 'Cheque'])
 //   - carriedForwardToMonth: string (optional, 0..16 chars)
 //   - carriedForwardAmount: number (optional, -100000000..100000000)
 //   - totalDue: number (required, >= 0)
@@ -456,7 +458,8 @@ service cloud.firestore {
           'unitCost', 'fixedCost', 'maintenance', 'totalDue',
           'baseUtilityTotal', 'carryForwardAmount', 'carryForwardBreakdown',
           'deductions', 'deductionTotal', 'excessCreditGenerated',
-          'utilityPartialPaid', 'carriedForwardToMonth', 'carriedForwardAmount',
+          'utilityPartialPaid', 'utilityPartialPaidAt', 'utilityPartialPaymentMode',
+          'carriedForwardToMonth', 'carriedForwardAmount',
           'rentPaid', 'rentPaidAt', 'rentPaymentMode',
           'electricityPaid', 'electricityPaidAt', 'electricityPaymentMode',
           'maintenancePaid', 'maintenancePaidAt', 'maintenancePaymentMode',
@@ -501,6 +504,8 @@ service cloud.firestore {
         && isValidOptionalNonNegativeNumber(data, 'deductionTotal', 1000000000)
         && isValidOptionalNonNegativeNumber(data, 'excessCreditGenerated', 1000000000)
         && isValidOptionalNonNegativeNumber(data, 'utilityPartialPaid', 1000000000)
+        && isValidOptionalEpochMs(data, 'utilityPartialPaidAt')
+        && isValidOptionalPaymentMode(data, 'utilityPartialPaymentMode')
         && isValidOptionalString(data, 'carriedForwardToMonth', 0, 16)
         && isValidOptionalSignedNumber(data, 'carriedForwardAmount', -100000000, 100000000)
         && data.rentPaid is bool

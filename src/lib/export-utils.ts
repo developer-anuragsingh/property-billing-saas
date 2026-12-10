@@ -38,6 +38,9 @@ export interface PdfInvoiceData {
   deductionTotal?: number;
   excessCreditGenerated?: number;
   utilityPartialPaid?: number;
+  isUtilityPaid?: boolean;
+  utilityRemainingDue?: number;
+  utilityReceiptNotes?: string[];
   totalDue: number;
   createdAt: number;
 }
@@ -53,6 +56,48 @@ export function toTenantPdfInvoiceData(
 ): PdfInvoiceData {
   const cleanUpi = upi?.upiId?.trim() || undefined;
   const cleanPayee = upi?.upiPayeeName?.trim() || undefined;
+  const utilityRemainingDue = getInvoiceRemainingUtilityDue(invoice);
+  const isUtilityPaid =
+    invoice.totalDue === 0
+      ? true
+      : (invoice.electricityPaid && invoice.maintenancePaid) ||
+        utilityRemainingDue === 0;
+
+  const utilityReceiptNotes: string[] = [];
+  if (invoice.electricityPaid) {
+    const audit = formatPaymentAuditLabel(
+      invoice.electricityPaidAt,
+      invoice.electricityPaymentMode
+    );
+    utilityReceiptNotes.push(
+      audit ? `Electricity: Paid (${audit})` : "Electricity: Paid"
+    );
+  }
+  if (invoice.maintenancePaid) {
+    const audit = formatPaymentAuditLabel(
+      invoice.maintenancePaidAt,
+      invoice.maintenancePaymentMode
+    );
+    utilityReceiptNotes.push(
+      audit ? `Maintenance: Paid (${audit})` : "Maintenance: Paid"
+    );
+  }
+  if (
+    !isUtilityPaid &&
+    invoice.utilityPartialPaid !== undefined &&
+    invoice.utilityPartialPaid > 0
+  ) {
+    const audit = formatPaymentAuditLabel(
+      invoice.utilityPartialPaidAt,
+      invoice.utilityPartialPaymentMode
+    );
+    utilityReceiptNotes.push(
+      audit
+        ? `Partial Utility Paid: ${formatINR(invoice.utilityPartialPaid)} (${audit})`
+        : `Partial Utility Paid: ${formatINR(invoice.utilityPartialPaid)}`
+    );
+  }
+
   return {
     id: invoice.id,
     propertyName,
@@ -92,6 +137,9 @@ export function toTenantPdfInvoiceData(
     ...(invoice.utilityPartialPaid !== undefined && invoice.utilityPartialPaid > 0
       ? { utilityPartialPaid: invoice.utilityPartialPaid }
       : {}),
+    isUtilityPaid,
+    utilityRemainingDue,
+    ...(utilityReceiptNotes.length > 0 ? { utilityReceiptNotes } : {}),
     totalDue: invoice.totalDue,
     createdAt: invoice.createdAt,
   };
@@ -164,10 +212,21 @@ export function buildTenantUtilityReminder(
     }
   }
 
-  const remainingDue = getInvoiceRemainingUtilityDue(invoice);
-  if ((invoice.utilityPartialPaid ?? 0) > 0 && remainingDue < safe.totalDue) {
+  const remainingDue = safe.utilityRemainingDue ?? getInvoiceRemainingUtilityDue(invoice);
+  if (safe.isUtilityPaid && safe.totalDue > 0) {
+    lines.push(`• Net Billed Utility: ${formatINR(safe.totalDue)}`);
+    if (safe.utilityReceiptNotes && safe.utilityReceiptNotes.length > 0) {
+      for (const note of safe.utilityReceiptNotes) {
+        lines.push(`• ${note}`);
+      }
+    }
+    lines.push(`*PAID IN FULL (Utility Receipt — ₹0 Due)*`);
+  } else if ((invoice.utilityPartialPaid ?? 0) > 0 && remainingDue < safe.totalDue) {
     lines.push(`• Net Billed Utility: ${formatINR(safe.totalDue)}`);
     lines.push(`• Paid So Far: -${formatINR(invoice.utilityPartialPaid ?? 0)}`);
+    lines.push(`*Remaining Utility Due: ${formatINR(remainingDue)}*`);
+  } else if (remainingDue < safe.totalDue && safe.totalDue > 0) {
+    lines.push(`• Net Billed Utility: ${formatINR(safe.totalDue)}`);
     lines.push(`*Remaining Utility Due: ${formatINR(remainingDue)}*`);
   } else {
     lines.push(`*Total Utility Due: ${formatINR(safe.totalDue)}*`);

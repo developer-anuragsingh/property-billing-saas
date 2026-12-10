@@ -272,4 +272,37 @@ describe("export-utils", () => {
     expect(csv).toContain("Common Area Cleaning (Cash Paid)");
     expect(csv).toContain("Partial Utility Paid (INR)");
   });
+
+  it("outputs PAID RECEIPT audit fields with zero due and no rent leak when utility is fully paid", () => {
+    const ts = new Date("2026-12-09T10:30:00Z").getTime();
+    const paidUtilityInv: Invoice = {
+      ...sampleInvoice,
+      electricityPaid: true,
+      electricityPaidAt: ts,
+      electricityPaymentMode: "UPI",
+      maintenancePaid: true,
+      maintenancePaidAt: ts,
+      maintenancePaymentMode: "Cash",
+    };
+
+    const pdfReceipt = toTenantPdfInvoiceData(paidUtilityInv, "Sunrise Plaza", {
+      upiId: "landlord@okaxis",
+    });
+    expect(pdfReceipt.isUtilityPaid).toBe(true);
+    expect(pdfReceipt.utilityRemainingDue).toBe(0);
+    expect(pdfReceipt.utilityReceiptNotes).toHaveLength(2);
+    expect(pdfReceipt.utilityReceiptNotes?.[0]).toContain("Electricity: Paid");
+    expect(pdfReceipt.utilityReceiptNotes?.[0]).toContain("UPI");
+    expect(pdfReceipt.utilityReceiptNotes?.[1]).toContain("Maintenance: Paid");
+    expect(pdfReceipt.utilityReceiptNotes?.[1]).toContain("Cash");
+    expect("rentAmount" in pdfReceipt).toBe(false);
+    expect("electricityPaid" in pdfReceipt).toBe(false);
+    expect("maintenancePaid" in pdfReceipt).toBe(false);
+
+    const waReceipt = buildTenantUtilityReminder(paidUtilityInv, "Sunrise Plaza");
+    expect(waReceipt).toContain("PAID IN FULL (Utility Receipt — ₹0 Due)");
+    expect(waReceipt).toContain("Electricity: Paid");
+    expect(waReceipt).toContain("Maintenance: Paid");
+    expect(waReceipt).not.toContain("45,000");
+  });
 });

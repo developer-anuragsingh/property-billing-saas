@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleDashed, Loader2 } from "lucide-react";
+import { ArrowRight, Check, CircleDashed, Loader2 } from "lucide-react";
 import { usePrivacy } from "@/components/privacy/privacy-provider";
 import {
   Table,
@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { getPaymentStatus } from "@/lib/billing-math";
+import { formatMonthLabel, getPaymentStatus } from "@/lib/billing-math";
 import { formatPaymentAuditTooltip } from "@/lib/export-utils";
 import type { Invoice, PaymentStatus } from "@/types/billing";
 
@@ -55,16 +55,30 @@ export function StatusDotBadge({ status }: { status: PaymentStatus }) {
 function MatrixCheckChip({
   paid,
   busy,
+  lockedByCf = false,
   label,
   auditTitle,
   onClick,
 }: {
   paid: boolean;
   busy: boolean;
+  lockedByCf?: boolean;
   label: string;
   auditTitle?: string;
   onClick?: () => void;
 }) {
+  if (lockedByCf) {
+    return (
+      <span
+        title={auditTitle ?? `${label}: Balance carried forward`}
+        aria-label={auditTitle ?? `${label}: Moved`}
+        className="inline-flex h-7 items-center justify-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2 text-[11px] font-semibold text-amber-700 dark:text-amber-300 opacity-75 cursor-not-allowed select-none"
+      >
+        <ArrowRight className="h-3 w-3" />
+        Moved
+      </span>
+    );
+  }
   return (
     <button
       type="button"
@@ -119,6 +133,10 @@ export function CollectionSummaryMatrix({
       <div className="sm:hidden divide-y divide-border">
         {invoices.map((inv) => {
           const status = getPaymentStatus(inv);
+          const isCarriedForward = Boolean(inv.carriedForwardToMonth);
+          const cfTooltip = isCarriedForward
+            ? `Balance carried forward to ${formatMonthLabel(inv.carriedForwardToMonth!)}. Collect there instead.`
+            : undefined;
           return (
             <div key={inv.id} className="p-3 space-y-2.5 text-xs">
               <div className="flex items-start justify-between gap-2">
@@ -140,26 +158,38 @@ export function CollectionSummaryMatrix({
                     ["electricityPaid", "Elec", inv.electricityPaid],
                     ["maintenancePaid", "Maint", inv.maintenancePaid],
                   ] as const
-                ).map(([field, label, paid]) => (
-                  <button
-                    key={field}
-                    type="button"
-                    disabled={!onTogglePayment || togglingKey === `${inv.id}-${field}`}
-                    onClick={() => onTogglePayment?.(inv.id, field, !paid)}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 cursor-pointer transition-colors ${
-                      paid
-                        ? "bg-tone-collected-accent/12 text-tone-collected border-tone-collected-accent/30"
-                        : "bg-muted/35 text-muted-foreground border-border"
-                    }`}
-                  >
-                    {paid ? (
-                      <Check className="h-3 w-3 stroke-[2.5]" />
-                    ) : (
-                      <CircleDashed className="h-3 w-3" />
-                    )}
-                    <span>{label}</span>
-                  </button>
-                ))}
+                ).map(([field, label, paid]) => {
+                  const lockedByCf = field !== "rentPaid" && isCarriedForward;
+                  return (
+                    <button
+                      key={field}
+                      type="button"
+                      disabled={
+                        !onTogglePayment ||
+                        lockedByCf ||
+                        togglingKey === `${inv.id}-${field}`
+                      }
+                      title={lockedByCf ? cfTooltip : undefined}
+                      onClick={() => onTogglePayment?.(inv.id, field, !paid)}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 transition-colors ${
+                        lockedByCf
+                          ? "opacity-65 cursor-not-allowed bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/35"
+                          : paid
+                            ? "cursor-pointer bg-tone-collected-accent/12 text-tone-collected border-tone-collected-accent/30"
+                            : "cursor-pointer bg-muted/35 text-muted-foreground border-border"
+                      }`}
+                    >
+                      {lockedByCf ? (
+                        <ArrowRight className="h-3 w-3" />
+                      ) : paid ? (
+                        <Check className="h-3 w-3 stroke-[2.5]" />
+                      ) : (
+                        <CircleDashed className="h-3 w-3" />
+                      )}
+                      <span>{lockedByCf ? "Moved" : label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           );
@@ -184,6 +214,10 @@ export function CollectionSummaryMatrix({
           <TableBody>
             {invoices.map((inv) => {
               const status = getPaymentStatus(inv);
+              const isCarriedForward = Boolean(inv.carriedForwardToMonth);
+              const cfTooltip = isCarriedForward
+                ? `Balance carried forward to ${formatMonthLabel(inv.carriedForwardToMonth!)}. Collect there instead.`
+                : undefined;
               return (
                 <TableRow key={inv.id}>
                   <TableCell className="font-mono font-semibold">
@@ -226,15 +260,19 @@ export function CollectionSummaryMatrix({
                     <MatrixCheckChip
                       paid={inv.electricityPaid}
                       busy={togglingKey === `${inv.id}-electricityPaid`}
+                      lockedByCf={isCarriedForward}
                       label="Electricity"
-                      auditTitle={formatPaymentAuditTooltip(
-                        "Electricity",
-                        inv.electricityPaid,
-                        inv.electricityPaidAt,
-                        inv.electricityPaymentMode
-                      )}
+                      auditTitle={
+                        cfTooltip ??
+                        formatPaymentAuditTooltip(
+                          "Electricity",
+                          inv.electricityPaid,
+                          inv.electricityPaidAt,
+                          inv.electricityPaymentMode
+                        )
+                      }
                       onClick={
-                        onTogglePayment
+                        onTogglePayment && !isCarriedForward
                           ? () =>
                               onTogglePayment(
                                 inv.id,
@@ -249,15 +287,19 @@ export function CollectionSummaryMatrix({
                     <MatrixCheckChip
                       paid={inv.maintenancePaid}
                       busy={togglingKey === `${inv.id}-maintenancePaid`}
+                      lockedByCf={isCarriedForward}
                       label="Maintenance"
-                      auditTitle={formatPaymentAuditTooltip(
-                        "Maintenance",
-                        inv.maintenancePaid,
-                        inv.maintenancePaidAt,
-                        inv.maintenancePaymentMode
-                      )}
+                      auditTitle={
+                        cfTooltip ??
+                        formatPaymentAuditTooltip(
+                          "Maintenance",
+                          inv.maintenancePaid,
+                          inv.maintenancePaidAt,
+                          inv.maintenancePaymentMode
+                        )
+                      }
                       onClick={
-                        onTogglePayment
+                        onTogglePayment && !isCarriedForward
                           ? () =>
                               onTogglePayment(
                                 inv.id,

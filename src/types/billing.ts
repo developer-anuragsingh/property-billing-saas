@@ -122,6 +122,8 @@ export interface Invoice {
   deductionTotal?: number;
   excessCreditGenerated?: number;
   utilityPartialPaid?: number;
+  utilityPartialPaidAt?: number;
+  utilityPartialPaymentMode?: PaymentMode;
   carriedForwardToMonth?: string;
   carriedForwardAmount?: number;
   totalDue: number;
