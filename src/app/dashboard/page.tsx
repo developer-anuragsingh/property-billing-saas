@@ -563,9 +563,9 @@ function DashboardWorkspace() {
                 <Building2 className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-sm font-bold leading-tight tracking-tight">
+                <div className="text-sm font-bold leading-tight tracking-tight">
                   PropBill SaaS
-                </h1>
+                </div>
                 <p className="text-[11px] text-muted-foreground">Commercial Hub</p>
               </div>
             </div>
@@ -592,6 +592,7 @@ function DashboardWorkspace() {
                   <HoverTip side="right" text="Edit active property name, address, or status">
                     <button
                       type="button"
+                      aria-label={`Edit ${activeProperty.name}`}
                       onClick={() => {
                         closeDrawer?.();
                         setEditingProperty(activeProperty);
@@ -613,7 +614,10 @@ function DashboardWorkspace() {
                   }
                 }}
               >
-                <SelectTrigger className="w-full bg-background/80">
+                <SelectTrigger
+                  aria-label="Select active property"
+                  className="w-full bg-background/80"
+                >
                   <SelectValue placeholder="Select property">
                     {activeProperty ? activeProperty.name : "Select property"}
                   </SelectValue>
@@ -639,7 +643,7 @@ function DashboardWorkspace() {
           <nav className="space-y-4 text-xs font-medium">
             {/* Category 1: Billing & Views */}
             <div className="space-y-1">
-              <div className="px-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/75">
+              <div className="px-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 Billing &amp; Views
               </div>
               {wrapTip(
@@ -694,7 +698,7 @@ function DashboardWorkspace() {
 
             {/* Category 2: Properties & Units */}
             <div className="space-y-1 pt-2 border-t border-sidebar-border/70">
-              <div className="px-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/75">
+              <div className="px-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 Properties &amp; Units
               </div>
               {activeProperty &&
@@ -758,7 +762,7 @@ function DashboardWorkspace() {
 
             {/* Category 3: Workspace & Admin */}
             <div className="space-y-1 pt-2 border-t border-sidebar-border/70">
-              <div className="px-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/75">
+              <div className="px-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 Workspace &amp; Admin
               </div>
               {wrapTip(
@@ -834,6 +838,7 @@ function DashboardWorkspace() {
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7"
+                    aria-label="Switch to next enabled theme"
                     onClick={rotateNow}
                   >
                     <Shuffle className="h-3.5 w-3.5" />
@@ -851,6 +856,11 @@ function DashboardWorkspace() {
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7"
+                    aria-label={
+                      resolvedColorScheme === "dark"
+                        ? "Switch workspace to Light mode"
+                        : "Switch workspace to Dark mode"
+                    }
                     onClick={toggleColorScheme}
                   >
                     {resolvedColorScheme === "dark" ? (
@@ -898,6 +908,7 @@ function DashboardWorkspace() {
                 type="button"
                 variant="ghost"
                 size="icon"
+                aria-label="Sign out"
                 onClick={() => signOut()}
               >
                 <LogOut className="h-4 w-4" />
@@ -911,6 +922,12 @@ function DashboardWorkspace() {
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-background">
+      <a
+        href="#dashboard-main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-foreground focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       {/* Executive Fintech Left Sidebar (Desktop) */}
       <aside
         data-slot="app-sidebar"
@@ -967,13 +984,13 @@ function DashboardWorkspace() {
                 )}
               </Button>
               <div className="min-w-0">
-                <h2 className="text-base sm:text-lg font-bold tracking-tight truncate">
+                <h1 className="text-base sm:text-lg font-bold tracking-tight truncate">
                   {activeView === "summary"
                     ? "Tenant Payment Summary"
                     : activeProperty
                       ? activeProperty.name
                       : "PropBill SaaS"}
-                </h2>
+                </h1>
                 <p className="text-xs text-muted-foreground truncate">
                   {activeView === "summary"
                     ? "Rent, electricity & maintenance tracking across timeframes"
@@ -993,7 +1010,10 @@ function DashboardWorkspace() {
                       if (v) selectProperty(v);
                     }}
                   >
-                    <SelectTrigger className="min-w-[124px] max-w-[165px] bg-background">
+                    <SelectTrigger
+                      aria-label="Select active property"
+                      className="min-w-[124px] max-w-[165px] bg-background"
+                    >
                       <SelectValue placeholder="Property">
                         {activeProperty ? activeProperty.name : "Property"}
                       </SelectValue>
@@ -1015,12 +1035,12 @@ function DashboardWorkspace() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="hidden sm:inline-flex gap-2 text-muted-foreground bg-card/70"
+                  className="hidden sm:inline-flex gap-2 text-foreground/80 bg-card/70"
                   onClick={() => setCommandOpen(true)}
                 >
                   <Search className="h-3.5 w-3.5" />
                   <span className="text-xs">Quick jump...</span>
-                  <kbd className="rounded border bg-muted px-1.5 py-0.2 text-[10px] font-mono">
+                  <kbd className="rounded border bg-muted px-1.5 py-0.2 text-[10px] font-mono text-foreground/85">
                     ⌘K
                   </kbd>
                 </Button>
@@ -1083,7 +1103,11 @@ function DashboardWorkspace() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-6 px-4 sm:px-6 lg:px-8 py-6">
+        <main
+          id="dashboard-main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-[1600px] flex-1 space-y-6 px-4 sm:px-6 lg:px-8 py-6 focus:outline-none"
+        >
           {dbError && (
             <Alert variant="destructive">
               <AlertDescription>{dbError}</AlertDescription>

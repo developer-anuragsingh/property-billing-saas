@@ -189,6 +189,91 @@ export function AdminApprovalsDialog({
             </div>
           ) : (
             <div className="rounded-lg border overflow-auto min-h-0 flex-1">
+              {/* Mobile Cards (< md) */}
+              <div className="md:hidden divide-y divide-border">
+                {filteredRequests.map((req) => {
+                  const isBusy = busyUid === req.uid;
+                  return (
+                    <div key={req.uid} className="p-3.5 space-y-2.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-sm truncate">
+                            {req.displayName || "Unnamed User"}
+                          </div>
+                          <div className="text-muted-foreground break-all">
+                            {req.email || req.uid}
+                          </div>
+                        </div>
+                        <Badge
+                          variant={statusBadgeVariant(req.status)}
+                          className="capitalize shrink-0"
+                        >
+                          {req.status}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                        <Badge variant="outline">
+                          {formatProvider(req.providerId)}
+                        </Badge>
+                        <span>{formatTimestamp(req.requestedAt)}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        {req.status !== "approved" && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="default"
+                            className="h-8 px-2.5 text-xs flex-1"
+                            disabled={isBusy}
+                            onClick={() =>
+                              void handleStatusChange(req.uid, "approved")
+                            }
+                          >
+                            {isBusy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <>
+                                <Check className="mr-1 h-3.5 w-3.5" />
+                                Approve
+                              </>
+                            )}
+                          </Button>
+                        )}
+                        {req.status !== "rejected" && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 px-2.5 text-xs text-destructive hover:text-destructive flex-1"
+                            disabled={isBusy}
+                            onClick={() =>
+                              void handleStatusChange(req.uid, "rejected")
+                            }
+                          >
+                            <X className="mr-1 h-3.5 w-3.5" />
+                            {req.status === "approved" ? "Revoke" : "Reject"}
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Delete access request for ${req.email || req.uid}`}
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
+                          title="Delete access request"
+                          disabled={isBusy}
+                          onClick={() => setDeleteTarget(req)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table (>= md) */}
+              <div className="hidden md:block">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -270,6 +355,7 @@ export function AdminApprovalsDialog({
                               type="button"
                               size="icon"
                               variant="ghost"
+                              aria-label={`Delete access request for ${req.email || req.uid}`}
                               className="h-7 w-7 text-muted-foreground hover:text-destructive"
                               title="Delete access request"
                               disabled={isBusy}
@@ -284,6 +370,7 @@ export function AdminApprovalsDialog({
                   })}
                 </TableBody>
               </Table>
+              </div>
             </div>
           )}
         </DialogContent>

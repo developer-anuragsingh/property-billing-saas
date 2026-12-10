@@ -510,7 +510,10 @@ export function MonthlyAccordionLedger({
                 value={paymentMode}
                 onValueChange={(v) => v && setPaymentMode(v as PaymentMode)}
               >
-                <SelectTrigger className="h-8 w-28 text-xs bg-background/80">
+                <SelectTrigger
+                  aria-label="Default payment mode"
+                  className="h-8 w-28 text-xs bg-background/80"
+                >
                   <span className="inline-flex items-center gap-1.5 truncate">
                     <Wallet className="h-3.5 w-3.5 text-primary shrink-0" />
                     <SelectValue>{paymentMode}</SelectValue>
@@ -1280,7 +1283,7 @@ export function MonthlyAccordionLedger({
                               )}
                             </div>
 
-                            <div className="flex items-center gap-1.5 pt-2.5 border-t border-border/60">
+                            <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-border/60">
                               {onCorrectInvoice && isLatest && !isCarriedForward && (
                                 <HoverTip text="Correct readings, maintenance, carry forward, or deductions without voiding the month">
                                   <Button
@@ -1304,7 +1307,7 @@ export function MonthlyAccordionLedger({
                                 tooltip="Send pre-filled utility bill on WhatsApp"
                               />
                               <HoverTip
-                                className="flex-1"
+                                className="flex-1 min-w-[92px]"
                                 text={
                                   hasWaRecipient
                                     ? "Copy utility bill text to clipboard"
@@ -1326,7 +1329,7 @@ export function MonthlyAccordionLedger({
                                 type="button"
                                 variant="default"
                                 size="sm"
-                                className="flex-1"
+                                className="flex-1 min-w-[112px]"
                                 disabled={busyId === `pdf-${inv.id}`}
                                 onClick={() => handleSinglePdf(inv)}
                               >

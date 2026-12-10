@@ -27,6 +27,7 @@ describe("Modal & Dialog 100%-zoom viewport layout contracts", () => {
       "src/components/spaces/manage-properties-dialog.tsx",
       "src/components/billing/generate-bill-dialog.tsx",
       "src/components/auth/admin-approvals-dialog.tsx",
+      "src/components/theme/theme-studio-dialog.tsx",
     ];
 
     for (const relPath of flexModals) {
@@ -58,5 +59,31 @@ describe("Modal & Dialog 100%-zoom viewport layout contracts", () => {
       "src/components/theme/theme-studio-dialog.tsx"
     );
     expect(themeStudioSrc).toContain("max-h-[calc(100dvh-2rem)]");
+    expect(themeStudioSrc).not.toContain("<h4");
+  });
+
+  it("enforces Phase 3 accessibility, autofill, IME safety, and keyboard table scrolling", () => {
+    const tableSrc = readComponent("src/components/ui/table.tsx");
+    expect(tableSrc).toContain('role="region"');
+    expect(tableSrc).toContain("tabIndex={0}");
+    expect(tableSrc).toContain('scope = "col"');
+
+    const dialogSrc = readComponent("src/components/ui/dialog.tsx");
+    expect(dialogSrc).toContain("initialFocus");
+    expect(dialogSrc).toContain("data-info-hint");
+
+    const loginSrc = readComponent("src/app/login/page.tsx");
+    expect(loginSrc).toContain('autoComplete="current-password"');
+    expect(loginSrc).toContain('autoComplete="new-password"');
+
+    const dedSrc = readComponent("src/components/spaces/space-deductions-section.tsx");
+    expect(dedSrc).toContain("isComposing");
+    expect(readComponent("src/components/spaces/space-modal.tsx")).toContain(
+      "isComposing"
+    );
+
+    const dashSrc = readComponent("src/app/dashboard/page.tsx");
+    expect(dashSrc).toContain("Skip to main content");
+    expect(dashSrc).toContain('id="dashboard-main-content"');
   });
 });

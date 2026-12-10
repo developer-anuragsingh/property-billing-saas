@@ -183,7 +183,11 @@ export default function LoginPage() {
                     <Label htmlFor="signin-email">Email</Label>
                     <Input
                       id="signin-email"
+                      name="email"
                       type="email"
+                      autoComplete="username"
+                      spellCheck={false}
+                      enterKeyHint="next"
                       required
                       placeholder="landlord@example.com"
                       value={email}
@@ -194,7 +198,10 @@ export default function LoginPage() {
                     <Label htmlFor="signin-password">Password</Label>
                     <Input
                       id="signin-password"
+                      name="password"
                       type="password"
+                      autoComplete="current-password"
+                      enterKeyHint="done"
                       required
                       placeholder="••••••••"
                       value={password}
@@ -218,7 +225,10 @@ export default function LoginPage() {
                     <Label htmlFor="signup-name">Landlord / Organization Name</Label>
                     <Input
                       id="signup-name"
+                      name="name"
                       type="text"
+                      autoComplete="name"
+                      enterKeyHint="next"
                       required
                       placeholder="Sharma Commercial Complex"
                       value={name}
@@ -229,7 +239,11 @@ export default function LoginPage() {
                     <Label htmlFor="signup-email">Email</Label>
                     <Input
                       id="signup-email"
+                      name="email"
                       type="email"
+                      autoComplete="username"
+                      spellCheck={false}
+                      enterKeyHint="next"
                       required
                       placeholder="landlord@example.com"
                       value={email}
@@ -240,7 +254,10 @@ export default function LoginPage() {
                     <Label htmlFor="signup-password">Password</Label>
                     <Input
                       id="signup-password"
+                      name="new-password"
                       type="password"
+                      autoComplete="new-password"
+                      enterKeyHint="done"
                       required
                       minLength={6}
                       placeholder="Minimum 6 characters"

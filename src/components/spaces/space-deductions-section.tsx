@@ -179,6 +179,7 @@ export function SpaceDeductionsSection({
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       if (labelDraft.trim() || amountDraft.trim()) {
         e.preventDefault();
         handleCommitDraft();

@@ -43,15 +43,36 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  initialFocus,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
 }) {
+  const popupRef = React.useRef<HTMLDivElement>(null)
+
+  const resolvedInitialFocus =
+    initialFocus ??
+    ((openType: "mouse" | "touch" | "pen" | "keyboard" | "") => {
+      if (openType === "touch") return true
+      const root = popupRef.current
+      if (!root) return true
+      const preferredField = root.querySelector<HTMLElement>(
+        'input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), [data-slot="select-trigger"]:not([disabled])'
+      )
+      if (preferredField) return preferredField
+      const fallbackAction = root.querySelector<HTMLElement>(
+        'button:not([disabled]):not([data-info-hint="true"]):not([data-slot="dialog-close"]), a[href]'
+      )
+      return fallbackAction ?? true
+    })
+
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
+        ref={popupRef}
         data-slot="dialog-content"
+        initialFocus={resolvedInitialFocus}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto -translate-x-1/2 -translate-y-1/2 gap-5 rounded-2xl border border-border/80 bg-card p-6 text-sm text-card-foreground shadow-[var(--card-shadow-hover)] duration-300 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className

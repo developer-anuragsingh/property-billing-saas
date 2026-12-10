@@ -230,7 +230,7 @@ export function validateMonthlyBillingDraft(
     errors.push(`Bills for ${draft.billingMonth} have already been generated.`);
   }
 
-  const latestExisting = [...existingMonths].sort().at(-1);
+  const latestExisting = existingMonths.toSorted().at(-1);
   if (latestExisting && draft.billingMonth <= latestExisting) {
     errors.push(
       `Billing month must be newer than the latest generated month (${latestExisting}).`
@@ -483,7 +483,7 @@ export function groupInvoicesByMonth(
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([billingMonth, monthInvoices]) => ({
       billingMonth,
-      invoices: [...monthInvoices].sort((a, b) =>
+      invoices: monthInvoices.toSorted((a, b) =>
         a.shop.localeCompare(b.shop, undefined, { numeric: true })
       ),
     }));

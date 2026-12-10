@@ -355,6 +355,7 @@ export function SpaceModal({
 
   function handleDraftKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       if (phoneDraft.trim() || contactNameDraft.trim()) {
         e.preventDefault();
         commitContactDraft();
@@ -600,7 +601,10 @@ export function SpaceModal({
                           if (v) setType(v as SpaceType);
                         }}
                       >
-                        <SelectTrigger className="w-[118px] shrink-0">
+                        <SelectTrigger
+                          aria-label="Unit type"
+                          className="w-[118px] shrink-0"
+                        >
                           <SelectValue>{type}</SelectValue>
                         </SelectTrigger>
                         <SelectContent>
@@ -629,7 +633,7 @@ export function SpaceModal({
                         if (v) setStatus(v as SpaceStatus);
                       }}
                     >
-                      <SelectTrigger className="w-full">
+                      <SelectTrigger aria-label="Space status" className="w-full">
                         <SelectValue>{status}</SelectValue>
                       </SelectTrigger>
                       <SelectContent>
@@ -709,56 +713,58 @@ export function SpaceModal({
                       : "border-border/80 bg-muted/20"
                   }`}
                 >
-                  <button
-                    type="button"
-                    aria-expanded={openSection === "whatsapp"}
-                    onClick={() => toggleSection("whatsapp")}
-                    className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                  <div
+                    className={`w-full px-3.5 py-2.5 flex items-center gap-2 transition-colors ${
                       openSection === "whatsapp"
                         ? "bg-primary/8 border-b border-primary/15"
                         : "hover:bg-muted/40"
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <MessageSquare className="h-4 w-4 text-primary shrink-0" />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                          <span>WhatsApp Contacts</span>
-                          <span
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex"
-                          >
-                            <InfoHint text="Map up to 6 contact persons and valid mobile numbers (10-digit Indian mobiles starting with 6–9 default to +91)." />
-                          </span>
+                    <button
+                      type="button"
+                      aria-expanded={openSection === "whatsapp"}
+                      onClick={() => toggleSection("whatsapp")}
+                      className="flex flex-1 items-center justify-between gap-2 min-w-0 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <MessageSquare className="h-4 w-4 text-primary shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-foreground">
+                            WhatsApp Contacts
+                          </div>
+                          <p className="text-[11px] text-muted-foreground truncate">
+                            {contacts.length > 0
+                              ? `${contacts[0].name} (${contacts[0].display})${
+                                  contacts.length > 1
+                                    ? ` +${contacts.length - 1} more`
+                                    : ""
+                                }`
+                              : "Optional • No contacts saved yet"}
+                          </p>
                         </div>
-                        <p className="text-[11px] text-muted-foreground truncate">
-                          {contacts.length > 0
-                            ? `${contacts[0].name} (${contacts[0].display})${
-                                contacts.length > 1
-                                  ? ` +${contacts.length - 1} more`
-                                  : ""
-                              }`
-                            : "Optional • No contacts saved yet"}
-                        </p>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
-                          contacts.length > 0
-                            ? "border-primary/30 bg-primary/10 text-primary"
-                            : "border-border bg-background/80 text-muted-foreground"
-                        }`}
-                      >
-                        {contacts.length}/{MAX_WHATSAPP_PHONES_PER_SPACE}
-                      </span>
-                      <ChevronDown
-                        className={`h-4 w-4 text-muted-foreground transition-transform duration-200 ${
-                          openSection === "whatsapp" ? "rotate-180 text-primary" : ""
-                        }`}
-                      />
-                    </div>
-                  </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                            contacts.length > 0
+                              ? "border-primary/30 bg-primary/10 text-primary"
+                              : "border-border bg-background/80 text-muted-foreground"
+                          }`}
+                        >
+                          {contacts.length}/{MAX_WHATSAPP_PHONES_PER_SPACE}
+                        </span>
+                        <ChevronDown
+                          className={`h-4 w-4 text-muted-foreground transition-transform duration-200 ${
+                            openSection === "whatsapp" ? "rotate-180 text-primary" : ""
+                          }`}
+                        />
+                      </div>
+                    </button>
+                    <InfoHint
+                      text="Map up to 6 contact persons and valid mobile numbers (10-digit Indian mobiles starting with 6–9 default to +91)."
+                      className="shrink-0"
+                    />
+                  </div>
 
                   <AnimatePresence initial={false}>
                     {openSection === "whatsapp" && (
@@ -1011,56 +1017,58 @@ export function SpaceModal({
                           : "border-border/80 bg-muted/20"
                       }`}
                     >
-                      <button
-                        type="button"
-                        aria-expanded={openSection === "deductions"}
-                        onClick={() => toggleSection("deductions")}
-                        className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                      <div
+                        className={`w-full px-3.5 py-2.5 flex items-center gap-2 transition-colors ${
                           openSection === "deductions"
                             ? "bg-primary/8 border-b border-primary/15"
                             : "hover:bg-muted/40"
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <ReceiptText className="h-4 w-4 text-primary shrink-0" />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                              <span>Monthly Utility Deductions</span>
-                              <span
-                                onClick={(e) => e.stopPropagation()}
-                                className="inline-flex"
-                              >
-                                <InfoHint text="Fixed monthly expenses paid in cash by this tenant (e.g., cleaning/househelp) automatically reduced from their Utility Bill when toggled ON." />
-                              </span>
+                        <button
+                          type="button"
+                          aria-expanded={openSection === "deductions"}
+                          onClick={() => toggleSection("deductions")}
+                          className="flex flex-1 items-center justify-between gap-2 min-w-0 text-left cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <ReceiptText className="h-4 w-4 text-primary shrink-0" />
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-foreground">
+                                Monthly Utility Deductions
+                              </div>
+                              <p className="text-[11px] text-muted-foreground truncate">
+                                {activeRules.length > 0
+                                  ? `${activeRules.length} active • -${formatINR(activeTotal)}/mo from utility`
+                                  : recurringDeductions.length > 0
+                                    ? `${recurringDeductions.length} saved rule(s) • currently OFF`
+                                    : "Recurring utility reductions (e.g., cleaning cash)"}
+                              </p>
                             </div>
-                            <p className="text-[11px] text-muted-foreground truncate">
-                              {activeRules.length > 0
-                                ? `${activeRules.length} active • -${formatINR(activeTotal)}/mo from utility`
-                                : recurringDeductions.length > 0
-                                  ? `${recurringDeductions.length} saved rule(s) • currently OFF`
-                                  : "Recurring utility reductions (e.g., cleaning cash)"}
-                            </p>
                           </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
-                              activeRules.length > 0
-                                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                                : "border-border bg-background/80 text-muted-foreground"
-                            }`}
-                          >
-                            {activeRules.length} ON
-                          </span>
-                          <ChevronDown
-                            className={`h-4 w-4 text-muted-foreground transition-transform duration-200 ${
-                              openSection === "deductions"
-                                ? "rotate-180 text-primary"
-                                : ""
-                            }`}
-                          />
-                        </div>
-                      </button>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                                activeRules.length > 0
+                                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                  : "border-border bg-background/80 text-muted-foreground"
+                              }`}
+                            >
+                              {activeRules.length} ON
+                            </span>
+                            <ChevronDown
+                              className={`h-4 w-4 text-muted-foreground transition-transform duration-200 ${
+                                openSection === "deductions"
+                                  ? "rotate-180 text-primary"
+                                  : ""
+                              }`}
+                            />
+                          </div>
+                        </button>
+                        <InfoHint
+                          text="Fixed monthly expenses paid in cash by this tenant (e.g., cleaning/househelp) automatically reduced from their Utility Bill when toggled ON."
+                          className="shrink-0"
+                        />
+                      </div>
 
                       <AnimatePresence initial={false}>
                         {openSection === "deductions" && (

@@ -109,6 +109,7 @@ function InfoHint({
     <Tooltip>
       <TooltipTrigger
         type="button"
+        data-info-hint="true"
         aria-label={text}
         className={cn(
           "inline-flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground/80 transition-colors duration-200 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-help shrink-0",

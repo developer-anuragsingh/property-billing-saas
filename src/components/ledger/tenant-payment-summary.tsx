@@ -545,7 +545,10 @@ export function TenantPaymentSummaryView({
                     if (v) setSortBy(v as SummarySortBy);
                   }}
                 >
-                  <SelectTrigger className="h-8 w-44 text-xs bg-background">
+                  <SelectTrigger
+                    aria-label="Sort tenant summary"
+                    className="h-8 w-44 text-xs bg-background"
+                  >
                     <span className="inline-flex items-center gap-1.5 truncate">
                       <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                       <SelectValue placeholder="Sort by">
@@ -567,7 +570,10 @@ export function TenantPaymentSummaryView({
                   value={paymentMode}
                   onValueChange={(v) => v && setPaymentMode(v as PaymentMode)}
                 >
-                  <SelectTrigger className="h-8 w-28 text-xs bg-background">
+                  <SelectTrigger
+                    aria-label="Default payment mode"
+                    className="h-8 w-28 text-xs bg-background"
+                  >
                     <span className="inline-flex items-center gap-1.5 truncate">
                       <Wallet className="h-3.5 w-3.5 text-primary shrink-0" />
                       <SelectValue>{paymentMode}</SelectValue>

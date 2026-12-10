@@ -144,6 +144,95 @@ export function SpacesDirectoryDialog({
           </DialogHeader>
 
           <div className="overflow-auto min-h-0 flex-1 rounded-xl border border-border/80 bg-card/50">
+            {/* Mobile Stacked Directory (< md) */}
+            <div className="md:hidden divide-y divide-border">
+              {visibleSpaces.length === 0 ? (
+                <div className="text-center text-muted-foreground py-8 px-4 text-sm">
+                  No spaces found. Click &ldquo;Add Space&rdquo; to register your first unit.
+                </div>
+              ) : (
+                visibleSpaces.map((space) => (
+                  <div key={space.id} className="p-3.5 space-y-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm truncate">
+                          #{space.shop} • {space.businessName}
+                        </div>
+                        <div className="text-muted-foreground truncate">
+                          {space.type} • {space.name}
+                        </div>
+                      </div>
+                      <Badge variant={statusBadgeVariant(space.status)} className="shrink-0">
+                        {space.status}
+                      </Badge>
+                    </div>
+                    {(space.phone ||
+                      (space.whatsappContacts && space.whatsappContacts.length > 0)) && (
+                      <div className="text-[11px] text-muted-foreground break-words">
+                        WhatsApp:{" "}
+                        {formatSpacePhonesSummary(space.phone, space.whatsappContacts)}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-2 rounded-lg border border-border/60 bg-background/70 p-2 tabular-nums">
+                      <div>
+                        <span className="text-[10px] text-muted-foreground block">
+                          Monthly Rent
+                        </span>
+                        <span className="font-mono font-semibold">
+                          {maskINR(space.monthlyRent)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-muted-foreground block">
+                          Last Reading
+                        </span>
+                        <span className="font-mono font-semibold">
+                          {space.lastReading} kWh
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] text-muted-foreground">
+                        {space.startDate && space.endDate
+                          ? `${space.startDate} → ${space.endDate}`
+                          : space.startDate
+                            ? `From ${space.startDate} • Ongoing`
+                            : space.endDate
+                              ? `Until ${space.endDate}`
+                              : "Ongoing"}
+                      </span>
+                      <div className="inline-flex items-center gap-1 shrink-0">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Edit space #${space.shop}`}
+                          onClick={() => openEditModal(space)}
+                        >
+                          <Pencil className="mr-1 h-3.5 w-3.5" />
+                          Edit
+                        </Button>
+                        {space.status !== "Deleted" && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Delete space #${space.shop}`}
+                            title="Mark Deleted"
+                            onClick={() => setDeleteTarget(space)}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -229,6 +318,7 @@ export function SpacesDirectoryDialog({
                             type="button"
                             variant="ghost"
                             size="icon"
+                            aria-label={`Edit space #${space.shop}`}
                             title="Edit space"
                             onClick={() => openEditModal(space)}
                           >
@@ -239,6 +329,7 @@ export function SpacesDirectoryDialog({
                               type="button"
                               variant="ghost"
                               size="icon"
+                              aria-label={`Delete space #${space.shop}`}
                               title="Mark Deleted"
                               onClick={() => setDeleteTarget(space)}
                             >
@@ -252,6 +343,7 @@ export function SpacesDirectoryDialog({
                 )}
               </TableBody>
             </Table>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

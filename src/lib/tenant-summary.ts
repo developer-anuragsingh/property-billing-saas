@@ -169,7 +169,7 @@ export function buildTenantPaymentSummaries(options: {
   const summaries: TenantPaymentSummary[] = [];
 
   for (const [key, groupInvoices] of grouped.entries()) {
-    const sorted = [...groupInvoices].sort((a, b) =>
+    const sorted = groupInvoices.toSorted((a, b) =>
       b.billingMonth.localeCompare(a.billingMonth)
     );
     const latest = sorted[0];
@@ -294,7 +294,7 @@ export function filterAndSortTenantSummaries(
     );
   });
 
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     switch (sortBy) {
       case "due_desc":
         if (b.totalDue !== a.totalDue) return b.totalDue - a.totalDue;

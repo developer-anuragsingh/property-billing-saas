@@ -84,8 +84,8 @@ export function ThemeStudioDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
-        <DialogHeader className="border-b border-border/60 pb-3">
+      <DialogContent className="sm:max-w-4xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
+        <DialogHeader className="border-b border-border/60 pb-3 shrink-0">
           <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
@@ -110,7 +110,7 @@ export function ThemeStudioDialog({
           </div>
         </DialogHeader>
 
-        <div className="space-y-5 pt-1">
+        <div className="min-h-0 flex-1 overflow-y-auto pr-1 space-y-5 pt-1">
           {/* Color Scheme (Light / Dark / System) */}
           <div className="rounded-xl border bg-muted/30 p-4 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -262,7 +262,10 @@ export function ThemeStudioDialog({
                     if (v) setIntervalMinutes(Number(v) as IntervalMinutes);
                   }}
                 >
-                  <SelectTrigger className="w-48 bg-background">
+                  <SelectTrigger
+                    aria-label="Theme rotation interval"
+                    className="w-48 bg-background"
+                  >
                     <SelectValue placeholder="Interval">
                       {
                         INTERVAL_OPTIONS.find(
@@ -351,9 +354,9 @@ export function ThemeStudioDialog({
                   <div key={cat.id} className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-1.5">
                       <div>
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
                           {cat.label}
-                        </h4>
+                        </h3>
                         <p className="text-[11px] text-muted-foreground">
                           {cat.description}
                         </p>

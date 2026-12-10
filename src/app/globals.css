@@ -603,6 +603,24 @@
   -webkit-mask-image: radial-gradient(ellipse 80% 65% at 50% 18%, #000 35%, transparent 100%);
 }
 
+@media (pointer: coarse) {
+  [data-slot="button"][data-size^="icon"],
+  [data-info-hint="true"],
+  [role="switch"] {
+    position: relative;
+  }
+  [data-slot="button"][data-size^="icon"]::after,
+  [data-info-hint="true"]::after,
+  [role="switch"]::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+  [data-slot="select-trigger"] {
+    min-height: 2.75rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-slot="dialog-overlay"],
   [data-slot="dialog-content"],
