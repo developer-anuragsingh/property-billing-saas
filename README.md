@@ -137,9 +137,9 @@ npm run build      # Static production export to out/
 ## Firebase & CI/CD Deployment
 
 ### GitHub Actions (`ci-deploy.yml`)
-Push and pull request events to `main` automatically run `tsc`, `vitest`, `eslint`, and `next build` via [ci-deploy.yml](.github/workflows/ci-deploy.yml).
+Push and pull request events to `main` automatically run `tsc`, `vitest`, `eslint`, and `next build` via [ci-deploy.yml](.github/workflows/ci-deploy.yml). Same-repo pull requests also deploy an expiring **7-day Firebase Hosting preview URL** (test UI changes safely at `/dashboard?demo=1` without touching production data), and merges to `main` deploy live.
 
-To enable automatic Firebase Hosting deployment on push to `main`, configure these repository secrets under **Settings → Secrets and variables → Actions**:
+To enable automatic PR preview URLs and live Firebase Hosting deployment on `main`, configure these repository secrets under **Settings → Secrets and variables → Actions**:
 - `FIREBASE_SERVICE_ACCOUNT_PROPBILL_SAAS_RAMJI`
 - `NEXT_PUBLIC_FIREBASE_API_KEY`
 - `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`
