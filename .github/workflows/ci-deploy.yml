@@ -56,13 +56,57 @@ jobs:
           NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY: ${{ secrets.NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY }}
         run: npm run build
 
-      - name: Upload static out/ artifact for main deploy
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      - name: Upload static out/ artifact for deploy
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: firebase-hosting-out
           path: out/
           retention-days: 1
+
+  deploy_preview:
+    name: Deploy PR Preview Channel
+    needs: verify
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download static out/ build
+        uses: actions/download-artifact@v4
+        with:
+          name: firebase-hosting-out
+          path: out/
+
+      - name: Verify required Firebase deploy secrets
+        id: secret_check
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PROPBILL_SAAS_RAMJI }}
+          FB_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
+          FB_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+          FB_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+          FB_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
+        run: |
+          if [ -z "$FIREBASE_SA" ] || [ -z "$FB_API_KEY" ] || [ -z "$FB_AUTH_DOMAIN" ] || [ -z "$FB_PROJECT_ID" ] || [ -z "$FB_APP_ID" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Firebase PR preview skipped::Add FIREBASE_SERVICE_ACCOUNT_PROPBILL_SAAS_RAMJI and NEXT_PUBLIC_FIREBASE_* repository secrets to enable automatic PR preview URLs."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy expiring PR preview to Firebase Hosting
+        if: steps.secret_check.outputs.ready == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PROPBILL_SAAS_RAMJI }}
+          expires: 7d
+          projectId: propbill-saas-ramji
 
   deploy:
     name: Deploy to Firebase Hosting (Live)
